@@ -224,3 +224,34 @@ describe('DANA Bisnis EMVCo Dynamic QRIS & Payhook Parser', () => {
     expect(validateWebhookTimestamp(String(now - 600), now)).toBe(false);
   });
 });
+
+describe('Telegram Bot Webhook Security', () => {
+  it('verifies X-Telegram-Bot-Api-Secret-Token in constant time and rejects invalid tokens', async () => {
+    const {
+      verifyTelegramSecretToken,
+      parseTelegramChatIds,
+      parseTelegramAdminUserIds,
+      escapeTelegramHtml,
+    } = await import('../src/server/telegram');
+
+    const secret = 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4';
+    expect(verifyTelegramSecretToken(secret, secret)).toBe(true);
+    expect(verifyTelegramSecretToken('wrong-secret', secret)).toBe(false);
+    expect(verifyTelegramSecretToken(null, secret)).toBe(false);
+    expect(verifyTelegramSecretToken('', secret)).toBe(false);
+
+    expect(parseTelegramChatIds('123456, -10099887766, invalid')).toEqual([
+      '123456',
+      '-10099887766',
+    ]);
+    const admins = parseTelegramAdminUserIds('111222, 333444, -100group');
+    expect(admins.has('111222')).toBe(true);
+    expect(admins.has('333444')).toBe(true);
+    expect(admins.has('-100group')).toBe(false);
+
+    expect(escapeTelegramHtml('<script>alert("x")&</script>')).toBe(
+      '&lt;script&gt;alert("x")&amp;&lt;/script&gt;',
+    );
+  });
+});
+

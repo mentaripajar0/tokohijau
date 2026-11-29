@@ -73,11 +73,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const env = context.locals.runtime?.env;
   const isSensitive = isAdminPath(pathname) || pathname.startsWith('/api/');
 
-  // CSRF / Origin guard on state-changing API mutations (excluding Better Auth & Payhook webhook)
+  // CSRF / Origin guard on state-changing API mutations (excluding Better Auth & signed webhooks)
+  const isWebhookPath =
+    pathname === '/api/webhooks/payhook' || pathname === '/api/webhooks/telegram';
+
   if (
     pathname.startsWith('/api/') &&
     !pathname.startsWith('/api/auth/') &&
-    pathname !== '/api/webhooks/payhook' &&
+    !isWebhookPath &&
     isStateChangingMethod(context.request.method)
   ) {
     if (!isOriginAllowed(context.request, env?.APP_URL)) {
@@ -93,7 +96,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   // Resolve real Better Auth session from signed HttpOnly cookie
-  if (!pathname.startsWith('/api/auth/') && pathname !== '/api/webhooks/payhook') {
+  if (!pathname.startsWith('/api/auth/') && !isWebhookPath) {
     const resolved = await resolveSession(context.request, env);
     context.locals.user = resolved.user;
     context.locals.isAdmin = resolved.isAdmin;

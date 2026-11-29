@@ -94,6 +94,9 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
+  const [checkingStatus, setCheckingStatus] = useState(false);
+  const [notifyingAdmin, setNotifyingAdmin] = useState(false);
+  const [qrisStatusMsg, setQrisStatusMsg] = useState<{ type: 'info' | 'success' | 'error'; text: string } | null>(null);
 
   const fetchProducts = useCallback(async () => {
     setLoadingProducts(true);
@@ -328,8 +331,81 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
     });
     setCheckoutOpen(false);
     setActiveOrder(null);
+    setQrisStatusMsg(null);
     void fetchProducts();
     void fetchOrders();
+  };
+
+  const handleManualStatusCheck = async () => {
+    if (!activeOrder) return;
+    setCheckingStatus(true);
+    setQrisStatusMsg(null);
+    try {
+      const res = await fetch(`/api/orders/${activeOrder.id}`, { credentials: 'same-origin' });
+      const data = (await res.json()) as { ok?: boolean; order?: BuyerOrder };
+      if (data.ok && data.order) {
+        setActiveOrder(data.order);
+        if (data.order.status === 'paid') {
+          setCheckoutStep('done');
+          void fetchProducts();
+          void fetchOrders();
+          return;
+        }
+        if (data.order.status === 'expired' || data.order.status === 'cancelled') {
+          setQrisStatusMsg({
+            type: 'error',
+            text: 'Pesanan sudah kedaluwarsa atau dibatalkan.',
+          });
+          void fetchProducts();
+          return;
+        }
+      }
+      setQrisStatusMsg({
+        type: 'info',
+        text: 'Pembayaran belum terdeteksi. Sistem terus memeriksa otomatis setiap 5 detik.',
+      });
+    } catch {
+      setQrisStatusMsg({ type: 'error', text: 'Gagal memeriksa status. Coba lagi sebentar.' });
+    } finally {
+      setCheckingStatus(false);
+    }
+  };
+
+  const handleNotifyAdminPaid = async () => {
+    if (!activeOrder) return;
+    setNotifyingAdmin(true);
+    setQrisStatusMsg(null);
+    try {
+      const res = await fetch(`/api/orders/${activeOrder.id}/notify-paid`, {
+        method: 'POST',
+        credentials: 'same-origin',
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        alreadyPaid?: boolean;
+        message?: string;
+        error?: { message?: string };
+      };
+      if (!res.ok || !data.ok) {
+        setQrisStatusMsg({
+          type: 'error',
+          text: data.error?.message ?? 'Gagal mengirim permintaan cek ke admin.',
+        });
+        return;
+      }
+      if (data.alreadyPaid) {
+        await handleManualStatusCheck();
+        return;
+      }
+      setQrisStatusMsg({
+        type: 'success',
+        text: data.message ?? 'Notifikasi terkirim ke Telegram admin! Layar ini akan otomatis lunas begitu dikonfirmasi.',
+      });
+    } catch {
+      setQrisStatusMsg({ type: 'error', text: 'Gagal menghubungi server.' });
+    } finally {
+      setNotifyingAdmin(false);
+    }
   };
 
   const copyText = async (id: string, value: string) => {
@@ -823,7 +899,50 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
 
                     <div className="flex items-center justify-center gap-2 text-xs text-base-content/60">
                       <span className="loading loading-spinner loading-xs text-primary" />
-                      Menunggu konfirmasi pembayaran...
+                      Memeriksa pembayaran otomatis setiap 5 detik...
+                    </div>
+
+                    {qrisStatusMsg && (
+                      <div
+                        className={`alert py-2 text-left text-xs ${
+                          qrisStatusMsg.type === 'success'
+                            ? 'alert-success'
+                            : qrisStatusMsg.type === 'error'
+                              ? 'alert-error'
+                              : 'alert-info'
+                        }`}
+                      >
+                        <span>{qrisStatusMsg.text}</span>
+                      </div>
+                    )}
+
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <button
+                        type="button"
+                        disabled={checkingStatus}
+                        onClick={handleManualStatusCheck}
+                        className="btn btn-primary btn-sm flex-1"
+                      >
+                        {checkingStatus ? 'Memeriksa...' : 'Cek Status Sekarang'}
+                      </button>
+
+                      {(() => {
+                        const waitSec = Math.max(0, 30 - (nowSec - activeOrder.createdAt));
+                        return (
+                          <button
+                            type="button"
+                            disabled={notifyingAdmin || waitSec > 0}
+                            onClick={handleNotifyAdminPaid}
+                            className="btn btn-outline btn-sm flex-1 border-base-300"
+                          >
+                            {notifyingAdmin
+                              ? 'Mengirim...'
+                              : waitSec > 0
+                                ? `Minta Cek Admin (${waitSec}d)`
+                                : 'Sudah Bayar? Minta Cek Admin'}
+                          </button>
+                        );
+                      })()}
                     </div>
 
                     <button

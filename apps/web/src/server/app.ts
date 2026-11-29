@@ -34,6 +34,17 @@ import {
   upsertSetting,
 } from './settings';
 import {
+  answerTelegramCallback,
+  editTelegramMessageStatus,
+  getTelegramConfig,
+  registerTelegramWebhook,
+  replyTelegramIdInfo,
+  sendTelegramAutoPaidNotice,
+  sendTelegramOrderCheckAlert,
+  sendTelegramTestMessage,
+  verifyTelegramSecretToken,
+} from './telegram';
+import {
   addStocksSchema,
   checkoutSchema,
   createCouponSchema,
@@ -223,6 +234,14 @@ export function createApiApp() {
       note = res.alreadyPaid
         ? 'Pesanan sudah berstatus lunas sebelumnya.'
         : 'Pembayaran terkonfirmasi dan produk digital dikirim otomatis.';
+      if (!res.alreadyPaid) {
+        await sendTelegramAutoPaidNotice(
+          env,
+          res.invoiceCode,
+          matchedOrder.totalAmount,
+          matchedOrder.userEmail,
+        );
+      }
     }
 
     await db.insert(webhookLogs).values({
@@ -245,6 +264,165 @@ export function createApiApp() {
       invoiceCode: matchedInvoice,
       note,
     });
+  });
+
+  // ==========================================
+  // Telegram Bot Webhook (Secret Token + Admin User Whitelist)
+  // ==========================================
+  app.post('/webhooks/telegram', async (c) => {
+    const env = c.env?.env;
+    if (!env?.DB) {
+      return c.json({ error: { code: 'DB_UNAVAILABLE', message: 'Database belum siap.' } }, 503);
+    }
+
+    const cfg = await getTelegramConfig(env);
+    const providedToken = c.req.header('x-telegram-bot-api-secret-token') ?? null;
+    if (!cfg.botToken || !cfg.webhookSecret || !verifyTelegramSecretToken(providedToken, cfg.webhookSecret)) {
+      return c.json({ error: { code: 'UNAUTHORIZED', message: 'Secret token Telegram tidak valid.' } }, 401);
+    }
+
+    const update = (await c.req.json().catch(() => null)) as {
+      message?: {
+        text?: string;
+        chat?: { id: number };
+        from?: { id: number; username?: string };
+      };
+      callback_query?: {
+        id: string;
+        data?: string;
+        from?: { id: number; username?: string; first_name?: string };
+        message?: { message_id: number; chat?: { id: number }; text?: string };
+      };
+    } | null;
+
+    if (!update) return c.json({ ok: true });
+
+    // Helper command /id or /start to reveal Chat ID & User ID easily
+    if (update.message?.chat?.id && update.message.text) {
+      const cmd = update.message.text.trim().split(/\s+/)[0].toLowerCase();
+      if (cmd === '/id' || cmd === '/start' || cmd.startsWith('/id@')) {
+        await replyTelegramIdInfo(cfg.botToken, update.message.chat.id, update.message.from?.id);
+      }
+      return c.json({ ok: true });
+    }
+
+    // Inline button callback_query: confirm:<orderId> or cancel:<orderId>
+    const cb = update.callback_query;
+    if (!cb?.id || !cb.data) return c.json({ ok: true });
+
+    const senderId = cb.from?.id !== undefined ? String(cb.from.id) : '';
+    const senderLabel = cb.from?.username
+      ? `@${cb.from.username}`
+      : cb.from?.first_name || `ID:${senderId}`;
+
+    if (!senderId || !cfg.adminUserIds.has(senderId)) {
+      await recordAuditLog(env, {
+        actorEmail: `telegram_unauthorized:${senderId || 'unknown'}`,
+        action: 'telegram.callback_rejected',
+        targetType: 'order',
+        meta: { data: cb.data },
+        ipAddress: getClientIp(c.req.raw),
+      });
+      await answerTelegramCallback(
+        cfg.botToken,
+        cb.id,
+        '⛔ Akses ditolak. User ID Telegram Anda belum terdaftar sebagai admin.',
+        true,
+      );
+      return c.json({ ok: true });
+    }
+
+    const [action, orderId] = cb.data.split(':');
+    if (!orderId || (action !== 'confirm' && action !== 'cancel')) {
+      await answerTelegramCallback(cfg.botToken, cb.id, 'Aksi tidak dikenal.');
+      return c.json({ ok: true });
+    }
+
+    const db = createDb(env.DB);
+    await releaseExpiredOrders(env);
+
+    if (action === 'confirm') {
+      try {
+        const res = await confirmOrderPaid(env, orderId, `telegram:${senderLabel}`);
+        await recordAuditLog(env, {
+          actorEmail: `telegram:${senderId}`,
+          action: 'order.telegram_confirm',
+          targetType: 'order',
+          targetId: orderId,
+          meta: { invoiceCode: res.invoiceCode, actor: senderLabel, alreadyPaid: res.alreadyPaid },
+          ipAddress: getClientIp(c.req.raw),
+        });
+        await answerTelegramCallback(
+          cfg.botToken,
+          cb.id,
+          res.alreadyPaid
+            ? `Pesanan ${res.invoiceCode} sudah lunas sebelumnya.`
+            : `✅ Pesanan ${res.invoiceCode} LUNAS & produk terkirim!`,
+        );
+        if (cb.message?.chat?.id && cb.message.message_id) {
+          await editTelegramMessageStatus(
+            cfg.botToken,
+            cb.message.chat.id,
+            cb.message.message_id,
+            cb.message.text ?? `Invoice ${res.invoiceCode}`,
+            `✅ <b>LUNAS</b> — Dikonfirmasi via Telegram oleh <b>${senderLabel}</b>`,
+          );
+        }
+      } catch (err) {
+        await answerTelegramCallback(
+          cfg.botToken,
+          cb.id,
+          err instanceof Error ? err.message : 'Gagal mengonfirmasi pesanan.',
+          true,
+        );
+      }
+      return c.json({ ok: true });
+    }
+
+    // Cancel pending order & release stock
+    const rows = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+    const ord = rows[0];
+    if (!ord) {
+      await answerTelegramCallback(cfg.botToken, cb.id, 'Pesanan tidak ditemukan.', true);
+      return c.json({ ok: true });
+    }
+    if (ord.status !== 'pending') {
+      await answerTelegramCallback(
+        cfg.botToken,
+        cb.id,
+        `Pesanan ${ord.invoiceCode} sudah berstatus "${ord.status}".`,
+        true,
+      );
+      return c.json({ ok: true });
+    }
+
+    await db.update(orders).set({ status: 'cancelled' }).where(eq(orders.id, ord.id));
+    await db
+      .update(productStocks)
+      .set({ status: 'available', reservedOrderId: null, reservedUntil: null })
+      .where(and(eq(productStocks.reservedOrderId, ord.id), eq(productStocks.status, 'reserved')));
+
+    await recordAuditLog(env, {
+      actorEmail: `telegram:${senderId}`,
+      action: 'order.telegram_cancel',
+      targetType: 'order',
+      targetId: ord.id,
+      meta: { invoiceCode: ord.invoiceCode, actor: senderLabel },
+      ipAddress: getClientIp(c.req.raw),
+    });
+
+    await answerTelegramCallback(cfg.botToken, cb.id, `❌ Pesanan ${ord.invoiceCode} dibatalkan.`);
+    if (cb.message?.chat?.id && cb.message.message_id) {
+      await editTelegramMessageStatus(
+        cfg.botToken,
+        cb.message.chat.id,
+        cb.message.message_id,
+        cb.message.text ?? `Invoice ${ord.invoiceCode}`,
+        `❌ <b>DIBATALKAN</b> oleh <b>${senderLabel}</b> (stok dilepas)`,
+      );
+    }
+
+    return c.json({ ok: true });
   });
 
   // ==========================================
@@ -365,6 +543,95 @@ export function createApiApp() {
       .where(and(eq(productStocks.reservedOrderId, ord.id), eq(productStocks.status, 'reserved')));
 
     return c.json({ ok: true });
+  });
+
+  app.post('/orders/:id/notify-paid', async (c) => {
+    const user = c.env?.user;
+    if (!user) {
+      return c.json({ error: { code: 'UNAUTHORIZED', message: 'Silakan masuk terlebih dahulu.' } }, 401);
+    }
+    const env = c.env.env;
+    await releaseExpiredOrders(env);
+    const db = createDb(env.DB);
+    const orderId = c.req.param('id');
+
+    const rows = await db
+      .select()
+      .from(orders)
+      .where(and(eq(orders.id, orderId), eq(orders.userId, user.id)))
+      .limit(1);
+    const ord = rows[0];
+    if (!ord) {
+      return c.json({ error: { code: 'NOT_FOUND', message: 'Pesanan tidak ditemukan.' } }, 404);
+    }
+    if (ord.status === 'paid') {
+      return c.json({ ok: true, alreadyPaid: true, message: 'Pesanan Anda sudah lunas!' });
+    }
+    if (ord.status !== 'pending') {
+      return c.json(
+        { error: { code: 'INVALID_STATE', message: 'Pesanan tidak lagi menunggu pembayaran.' } },
+        400,
+      );
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    const waitLeft = 30 - (now - ord.createdAt);
+    if (waitLeft > 0) {
+      return c.json(
+        {
+          error: {
+            code: 'COOLDOWN',
+            message: `Tunggu ${waitLeft} detik sebelum mengirim permintaan cek ke admin.`,
+          },
+        },
+        429,
+      );
+    }
+
+    const rl = await checkRateLimit(env, `notify-paid:${ord.id}`, 1, 120);
+    if (!rl.allowed) {
+      return c.json(
+        {
+          error: {
+            code: 'RATE_LIMITED',
+            message: `Permintaan cek sudah dikirim. Anda dapat mengirim ulang dalam ${rl.retryAfterSeconds} detik.`,
+          },
+        },
+        429,
+      );
+    }
+
+    const items = await db.select().from(orderItems).where(eq(orderItems.orderId, ord.id));
+    const itemsSummary =
+      items.map((it) => `${it.productName} (x${it.quantity})`).join(', ') || 'Produk Digital';
+
+    const sent = await sendTelegramOrderCheckAlert(env, {
+      id: ord.id,
+      invoiceCode: ord.invoiceCode,
+      userName: ord.userName,
+      userEmail: ord.userEmail,
+      totalAmount: ord.totalAmount,
+      uniqueCode: ord.uniqueCode,
+      itemsSummary,
+    });
+
+    if (!sent.ok) {
+      return c.json(
+        {
+          error: {
+            code: 'TELEGRAM_NOT_CONFIGURED',
+            message:
+              'Notifikasi Telegram admin belum aktif. Tunggu konfirmasi otomatis atau hubungi bantuan toko.',
+          },
+        },
+        503,
+      );
+    }
+
+    return c.json({
+      ok: true,
+      message: 'Permintaan cek pembayaran sudah dikirim ke Telegram admin. Mohon tunggu sebentar.',
+    });
   });
 
   // ==========================================
@@ -985,6 +1252,19 @@ export function createApiApp() {
       await upsertSetting(env, 'cloudinary_upload_preset', data.cloudinaryUploadPreset);
       updatedKeys.push('cloudinary_upload_preset');
     }
+    if (data.telegramBotToken && data.telegramBotToken.length >= 20) {
+      await upsertSetting(env, 'telegram_bot_token', data.telegramBotToken);
+      await upsertSetting(env, 'telegram_webhook_active', 'false');
+      updatedKeys.push('telegram_bot_token');
+    }
+    if (data.telegramChatIds !== undefined) {
+      await upsertSetting(env, 'telegram_chat_ids', data.telegramChatIds);
+      updatedKeys.push('telegram_chat_ids');
+    }
+    if (data.telegramAdminUserIds !== undefined) {
+      await upsertSetting(env, 'telegram_admin_user_ids', data.telegramAdminUserIds);
+      updatedKeys.push('telegram_admin_user_ids');
+    }
 
     await recordAuditLog(env, {
       actorEmail: c.env.user!.email,
@@ -996,6 +1276,39 @@ export function createApiApp() {
 
     const settings = await getAdminStoreSettings(env);
     return c.json({ ok: true, settings });
+  });
+
+  app.post('/admin/telegram/connect', async (c) => {
+    const env = c.env.env;
+    const appUrl = (env.APP_URL || new URL(c.req.url).origin).replace(/\/+$/, '');
+    const res = await registerTelegramWebhook(env, appUrl);
+    if (!res.ok) {
+      return c.json(
+        { error: { code: 'TELEGRAM_WEBHOOK_FAILED', message: res.error ?? 'Gagal menghubungkan webhook Telegram.' } },
+        400,
+      );
+    }
+    await recordAuditLog(env, {
+      actorEmail: c.env.user!.email,
+      action: 'telegram.webhook_connect',
+      targetType: 'settings',
+      meta: { webhookUrl: res.webhookUrl },
+      ipAddress: getClientIp(c.req.raw),
+    });
+    const settings = await getAdminStoreSettings(env);
+    return c.json({ ok: true, webhookUrl: res.webhookUrl, settings });
+  });
+
+  app.post('/admin/telegram/test', async (c) => {
+    const env = c.env.env;
+    const res = await sendTelegramTestMessage(env);
+    if (!res.ok) {
+      return c.json(
+        { error: { code: 'TELEGRAM_TEST_FAILED', message: res.error ?? 'Gagal mengirim pesan tes Telegram.' } },
+        400,
+      );
+    }
+    return c.json({ ok: true, sentCount: res.sentCount });
   });
 
   app.notFound((c) => {

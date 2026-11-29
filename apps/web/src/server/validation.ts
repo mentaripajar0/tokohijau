@@ -103,4 +103,13 @@ export const updateSettingsSchema = z.object({
   payhookWebhookSecret: z.string().trim().min(16).max(256).optional().or(z.literal('')),
   cloudinaryCloudName: z.string().trim().max(80).optional(),
   cloudinaryUploadPreset: z.string().trim().max(80).optional(),
+  telegramBotToken: z
+    .string()
+    .trim()
+    .regex(/^\d+:[A-Za-z0-9_-]{20,}$/, 'Format Bot Token Telegram tidak valid')
+    .max(120)
+    .optional()
+    .or(z.literal('')),
+  telegramChatIds: z.string().trim().max(240).optional(),
+  telegramAdminUserIds: z.string().trim().max(240).optional(),
 });

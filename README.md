@@ -8,6 +8,7 @@ Toko produk digital otomatis dengan **Google SSO (Better Auth)** dan **QRIS Dina
 - **Enkripsi AES-256-GCM**: Semua kode lisensi, akun digital, konten link, payload QRIS statis, dan secret Payhook dienkripsi di database D1.
 - **QRIS Dinamis DANA Bisnis**: Konversi otomatis QRIS statis menjadi EMVCo QRIS dinamis dengan nominal tepat + kode unik 3 digit dan CRC16-CCITT valid (QR dirender sebagai SVG lokal tanpa API pihak ketiga).
 - **Verifikasi Payhook HMAC-SHA256**: Constant-time signature verification, replay protection window ±5 menit, dan deduplikasi event idempoten.
+- **Bot Telegram 1-Klik Anti-Gagal**: Pembeli dapat menekan *"Cek Status Sekarang"* atau *"Sudah Bayar? Minta Cek Admin"* (aktif setelah 30 detik, rate-limited) untuk mengirim tombol 1-klik Konfirmasi Lunas / Batalkan ke Telegram Admin (terproteksi `X-Telegram-Bot-Api-Secret-Token` & whitelist User ID admin).
 - **Anti-Oversell Atomic Stock Locking**: Reservasi stok atomik pada D1 selama 15 menit dan otomatis dilepas jika pembayaran kedaluwarsa.
 - **Hardening HTTP**: HSTS, strict CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` untuk rute sensitif, CSRF/Origin guard, D1 rate limiting, dan audit log admin.
 

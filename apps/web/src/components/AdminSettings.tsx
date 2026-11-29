@@ -10,10 +10,14 @@ interface SettingsState {
   payhookSecretConfigured: boolean;
   cloudinaryCloudName: string;
   cloudinaryUploadPreset: string;
+  telegramBotConfigured: boolean;
+  telegramWebhookActive: boolean;
+  telegramChatIds: string;
+  telegramAdminUserIds: string;
 }
 
 export default function AdminSettings() {
-  const [tab, setTab] = useState<'umum' | 'qris' | 'media' | 'keamanan'>('umum');
+  const [tab, setTab] = useState<'umum' | 'qris' | 'telegram' | 'media' | 'keamanan'>('umum');
   const [settings, setSettings] = useState<SettingsState | null>(null);
   const [adminEmails, setAdminEmails] = useState<string[]>([]);
   const [appUrl, setAppUrl] = useState('');
@@ -26,8 +30,13 @@ export default function AdminSettings() {
   const [payhookWebhookSecret, setPayhookWebhookSecret] = useState('');
   const [cloudinaryCloudName, setCloudinaryCloudName] = useState('');
   const [cloudinaryUploadPreset, setCloudinaryUploadPreset] = useState('');
+  const [telegramBotToken, setTelegramBotToken] = useState('');
+  const [telegramChatIds, setTelegramChatIds] = useState('');
+  const [telegramAdminUserIds, setTelegramAdminUserIds] = useState('');
 
   const [saving, setSaving] = useState(false);
+  const [connectingTg, setConnectingTg] = useState(false);
+  const [testingTg, setTestingTg] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
@@ -51,6 +60,8 @@ export default function AdminSettings() {
           setSupportWhatsapp(res.settings.supportWhatsapp);
           setCloudinaryCloudName(res.settings.cloudinaryCloudName);
           setCloudinaryUploadPreset(res.settings.cloudinaryUploadPreset);
+          setTelegramChatIds(res.settings.telegramChatIds);
+          setTelegramAdminUserIds(res.settings.telegramAdminUserIds);
           setAdminEmails(res.adminEmails ?? []);
           setAppUrl(res.appUrl ?? '');
         }
@@ -70,9 +81,12 @@ export default function AdminSettings() {
         supportWhatsapp,
         cloudinaryCloudName,
         cloudinaryUploadPreset,
+        telegramChatIds,
+        telegramAdminUserIds,
       };
       if (qrisStaticPayload.trim()) payload.qrisStaticPayload = qrisStaticPayload.trim();
       if (payhookWebhookSecret.trim()) payload.payhookWebhookSecret = payhookWebhookSecret.trim();
+      if (telegramBotToken.trim()) payload.telegramBotToken = telegramBotToken.trim();
 
       const res = await fetch('/api/admin/settings', {
         method: 'PUT',
@@ -91,11 +105,64 @@ export default function AdminSettings() {
       setSettings(data.settings);
       setQrisStaticPayload('');
       setPayhookWebhookSecret('');
+      setTelegramBotToken('');
       setNotice('Pengaturan berhasil disimpan dan dienkripsi.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menyimpan pengaturan.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleConnectTelegram = async () => {
+    setConnectingTg(true);
+    setNotice('');
+    setError('');
+    try {
+      const res = await fetch('/api/admin/telegram/connect', {
+        method: 'POST',
+        credentials: 'same-origin',
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        webhookUrl?: string;
+        settings?: SettingsState;
+        error?: { message?: string };
+      };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error?.message ?? 'Gagal menghubungkan webhook Telegram.');
+      }
+      if (data.settings) setSettings(data.settings);
+      setNotice(`Webhook Bot Telegram aktif di ${data.webhookUrl}. Kirim /id ke bot untuk melihat Chat ID & User ID Anda.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menghubungkan webhook Telegram.');
+    } finally {
+      setConnectingTg(false);
+    }
+  };
+
+  const handleTestTelegram = async () => {
+    setTestingTg(true);
+    setNotice('');
+    setError('');
+    try {
+      const res = await fetch('/api/admin/telegram/test', {
+        method: 'POST',
+        credentials: 'same-origin',
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        sentCount?: number;
+        error?: { message?: string };
+      };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error?.message ?? 'Gagal mengirim pesan tes Telegram.');
+      }
+      setNotice(`Pesan tes berhasil dikirim ke ${data.sentCount} chat Telegram!`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengirim pesan tes Telegram.');
+    } finally {
+      setTestingTg(false);
     }
   };
 
@@ -108,7 +175,7 @@ export default function AdminSettings() {
       <div>
         <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Pengaturan Toko</h1>
         <p className="text-xs text-base-content/60">
-          Konfigurasi identitas toko, QRIS DANA Bisnis, Payhook, media Cloudinary, dan keamanan.
+          Konfigurasi identitas toko, QRIS DANA Bisnis, Payhook, Bot Telegram 1-klik, media, dan keamanan.
         </p>
       </div>
 
@@ -119,7 +186,8 @@ export default function AdminSettings() {
         {(
           [
             ['umum', 'Umum'],
-            ['qris', 'Payhook & QRIS DANA Bisnis'],
+            ['qris', 'Payhook & QRIS'],
+            ['telegram', 'Bot Telegram'],
             ['media', 'Media Cloudinary'],
             ['keamanan', 'Keamanan'],
           ] as const
@@ -226,6 +294,91 @@ export default function AdminSettings() {
           </div>
         )}
 
+        {tab === 'telegram' && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={`badge badge-sm ${settings.telegramBotConfigured ? 'badge-success badge-soft' : 'badge-warning'}`}>
+                {settings.telegramBotConfigured ? 'Bot Token Tersimpan (Terenkripsi)' : 'Bot Token Belum Diisi'}
+              </span>
+              <span className={`badge badge-sm ${settings.telegramWebhookActive ? 'badge-success badge-soft' : 'badge-ghost'}`}>
+                {settings.telegramWebhookActive ? 'Webhook Telegram Aktif' : 'Webhook Belum Diaktifkan'}
+              </span>
+            </div>
+
+            <div className="rounded-box bg-base-200 p-3.5 text-xs space-y-1">
+              <div className="font-bold">Cara Setup Cepat (Gratis 1 Menit):</div>
+              <ol className="list-decimal pl-4 space-y-1 text-base-content/75">
+                <li>Buat bot baru di <code>@BotFather</code> (kirim <code>/newbot</code>), salin <strong>Bot Token</strong> ke kolom di bawah lalu klik <strong>Simpan Pengaturan</strong>.</li>
+                <li>Klik tombol <strong>Aktifkan Webhook Telegram</strong> di bawah.</li>
+                <li>Buka bot Anda (atau masukkan ke grup admin) lalu kirim <code>/id</code> — bot akan membalas <strong>Chat ID</strong> dan <strong>User ID</strong> Anda.</li>
+                <li>Tempel <strong>Chat ID</strong> &amp; <strong>Whitelist User ID Admin</strong>, klik <strong>Simpan Pengaturan</strong>, lalu klik <strong>Kirim Pesan Tes</strong>.</li>
+              </ol>
+            </div>
+
+            <label className="form-control block">
+              <span className="label-text text-xs font-semibold">
+                Bot Token dari @BotFather {settings.telegramBotConfigured ? '(kosongkan jika tidak diganti)' : ''}
+              </span>
+              <input
+                type="password"
+                value={telegramBotToken}
+                onChange={(e) => setTelegramBotToken(e.target.value)}
+                placeholder="1234567890:AAHxxxxxxxxxxxxxxxxxxxxxxxx"
+                className="input input-sm mt-1 w-full font-mono"
+              />
+            </label>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <label className="form-control">
+                <span className="label-text text-xs font-semibold">Chat / Group ID Tujuan Notifikasi</span>
+                <input
+                  type="text"
+                  value={telegramChatIds}
+                  onChange={(e) => setTelegramChatIds(e.target.value)}
+                  placeholder="Contoh: 123456789 atau -1001234567890"
+                  className="input input-sm mt-1 w-full font-mono"
+                />
+                <span className="mt-1 text-[11px] text-base-content/60">
+                  Pisahkan koma jika ingin kirim ke beberapa chat/grup sekaligus.
+                </span>
+              </label>
+
+              <label className="form-control">
+                <span className="label-text text-xs font-semibold">Whitelist User ID Admin (Wajib untuk 1-Klik)</span>
+                <input
+                  type="text"
+                  value={telegramAdminUserIds}
+                  onChange={(e) => setTelegramAdminUserIds(e.target.value)}
+                  placeholder="Contoh: 123456789, 987654321"
+                  className="input input-sm mt-1 w-full font-mono"
+                />
+                <span className="mt-1 text-[11px] text-base-content/60">
+                  Hanya User ID Telegram di daftar ini yang bisa menekan tombol Konfirmasi Lunas / Batalkan.
+                </span>
+              </label>
+            </div>
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button
+                type="button"
+                disabled={connectingTg || !settings.telegramBotConfigured}
+                onClick={handleConnectTelegram}
+                className="btn btn-outline btn-primary btn-xs"
+              >
+                {connectingTg ? 'Menghubungkan...' : 'Aktifkan Webhook Telegram'}
+              </button>
+              <button
+                type="button"
+                disabled={testingTg || !settings.telegramBotConfigured}
+                onClick={handleTestTelegram}
+                className="btn btn-outline btn-xs"
+              >
+                {testingTg ? 'Mengirim...' : 'Kirim Pesan Tes'}
+              </button>
+            </div>
+          </div>
+        )}
+
         {tab === 'media' && (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="form-control">
@@ -260,10 +413,10 @@ export default function AdminSettings() {
               <div className="font-bold text-sm">Status Hardening Produksi</div>
               <ul className="space-y-1.5">
                 <li>✓ Zero-Trust Admin Guard 2 Lapis (Astro Middleware + Hono API) — tanpa preview bypass</li>
-                <li>✓ Enkripsi AES-256-GCM untuk stok lisensi digital &amp; rahasia QRIS/Payhook di D1</li>
-                <li>✓ Verifikasi HMAC-SHA256 (constant-time) + replay window 5 menit pada Payhook</li>
+                <li>✓ Enkripsi AES-256-GCM untuk stok lisensi digital, QRIS, Payhook secret, &amp; Telegram Bot Token di D1</li>
+                <li>✓ Verifikasi HMAC-SHA256 (Payhook) &amp; Secret Token + User ID Whitelist (Bot Telegram)</li>
                 <li>✓ Proteksi CSRF/Origin, HSTS, strict CSP, X-Frame-Options: DENY, dan Cache-Control: no-store</li>
-                <li>✓ Anti-oversell atomic stock reservation &amp; D1 rate limiting per user/IP</li>
+                <li>✓ Anti-oversell atomic stock reservation &amp; D1 rate limiting per user/IP/order</li>
               </ul>
             </div>
 

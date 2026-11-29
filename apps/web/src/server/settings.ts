@@ -16,6 +16,10 @@ export interface StoreAdminSettings {
   payhookSecretConfigured: boolean;
   cloudinaryCloudName: string;
   cloudinaryUploadPreset: string;
+  telegramBotConfigured: boolean;
+  telegramWebhookActive: boolean;
+  telegramChatIds: string;
+  telegramAdminUserIds: string;
 }
 
 const DEFAULTS = {
@@ -27,7 +31,12 @@ const DEFAULTS = {
   cloudinaryUploadPreset: '',
 };
 
-const SECRET_KEYS = new Set(['qris_static_payload', 'payhook_webhook_secret']);
+const SECRET_KEYS = new Set([
+  'qris_static_payload',
+  'payhook_webhook_secret',
+  'telegram_bot_token',
+  'telegram_webhook_secret',
+]);
 
 async function loadRawMap(env: CloudflareEnv): Promise<Map<string, { value: string; isSecret: boolean }>> {
   const db = createDb(env.DB);
@@ -117,6 +126,7 @@ export async function getAdminStoreSettings(env: CloudflareEnv): Promise<StoreAd
   const qrisPayload = map.get('qris_static_payload')?.value ?? '';
   const qrisCheck = qrisPayload ? validateStaticQris(qrisPayload) : { valid: false };
   const payhookSecret = map.get('payhook_webhook_secret')?.value || env.PAYHOOK_WEBHOOK_SECRET || '';
+  const telegramBotToken = map.get('telegram_bot_token')?.value || env.TELEGRAM_BOT_TOKEN || '';
 
   return {
     storeName: map.get('store_name')?.value || DEFAULTS.storeName,
@@ -129,6 +139,11 @@ export async function getAdminStoreSettings(env: CloudflareEnv): Promise<StoreAd
     cloudinaryCloudName:
       map.get('cloudinary_cloud_name')?.value || env.CLOUDINARY_CLOUD_NAME || '',
     cloudinaryUploadPreset: map.get('cloudinary_upload_preset')?.value || '',
+    telegramBotConfigured: telegramBotToken.length >= 20,
+    telegramWebhookActive: map.get('telegram_webhook_active')?.value === 'true',
+    telegramChatIds: map.get('telegram_chat_ids')?.value || env.TELEGRAM_CHAT_IDS || '',
+    telegramAdminUserIds:
+      map.get('telegram_admin_user_ids')?.value || env.TELEGRAM_ADMIN_USER_IDS || '',
   };
 }
 
