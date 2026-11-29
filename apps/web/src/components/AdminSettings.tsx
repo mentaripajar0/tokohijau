@@ -1,0 +1,297 @@
+import { useEffect, useState } from 'react';
+
+interface SettingsState {
+  storeName: string;
+  tagline: string;
+  supportEmail: string;
+  supportWhatsapp: string;
+  qrisConfigured: boolean;
+  qrisMerchantName: string | null;
+  payhookSecretConfigured: boolean;
+  cloudinaryCloudName: string;
+  cloudinaryUploadPreset: string;
+}
+
+export default function AdminSettings() {
+  const [tab, setTab] = useState<'umum' | 'qris' | 'media' | 'keamanan'>('umum');
+  const [settings, setSettings] = useState<SettingsState | null>(null);
+  const [adminEmails, setAdminEmails] = useState<string[]>([]);
+  const [appUrl, setAppUrl] = useState('');
+
+  const [storeName, setStoreName] = useState('');
+  const [tagline, setTagline] = useState('');
+  const [supportEmail, setSupportEmail] = useState('');
+  const [supportWhatsapp, setSupportWhatsapp] = useState('');
+  const [qrisStaticPayload, setQrisStaticPayload] = useState('');
+  const [payhookWebhookSecret, setPayhookWebhookSecret] = useState('');
+  const [cloudinaryCloudName, setCloudinaryCloudName] = useState('');
+  const [cloudinaryUploadPreset, setCloudinaryUploadPreset] = useState('');
+
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    fetch('/api/admin/settings', { credentials: 'same-origin' })
+      .then(
+        (r) =>
+          r.json() as Promise<{
+            ok?: boolean;
+            settings?: SettingsState;
+            adminEmails?: string[];
+            appUrl?: string;
+          }>,
+      )
+      .then((res) => {
+        if (res.ok && res.settings) {
+          setSettings(res.settings);
+          setStoreName(res.settings.storeName);
+          setTagline(res.settings.tagline);
+          setSupportEmail(res.settings.supportEmail);
+          setSupportWhatsapp(res.settings.supportWhatsapp);
+          setCloudinaryCloudName(res.settings.cloudinaryCloudName);
+          setCloudinaryUploadPreset(res.settings.cloudinaryUploadPreset);
+          setAdminEmails(res.adminEmails ?? []);
+          setAppUrl(res.appUrl ?? '');
+        }
+      });
+  }, []);
+
+  const handleSave = async (e: React.SyntheticEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setNotice('');
+    setError('');
+    try {
+      const payload: Record<string, string> = {
+        storeName,
+        tagline,
+        supportEmail,
+        supportWhatsapp,
+        cloudinaryCloudName,
+        cloudinaryUploadPreset,
+      };
+      if (qrisStaticPayload.trim()) payload.qrisStaticPayload = qrisStaticPayload.trim();
+      if (payhookWebhookSecret.trim()) payload.payhookWebhookSecret = payhookWebhookSecret.trim();
+
+      const res = await fetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        settings?: SettingsState;
+        error?: { message?: string };
+      };
+      if (!res.ok || !data.ok || !data.settings) {
+        throw new Error(data.error?.message ?? 'Gagal menyimpan pengaturan.');
+      }
+      setSettings(data.settings);
+      setQrisStaticPayload('');
+      setPayhookWebhookSecret('');
+      setNotice('Pengaturan berhasil disimpan dan dienkripsi.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan pengaturan.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!settings) {
+    return <div className="skeleton h-64 rounded-box" />;
+  }
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Pengaturan Toko</h1>
+        <p className="text-xs text-base-content/60">
+          Konfigurasi identitas toko, QRIS DANA Bisnis, Payhook, media Cloudinary, dan keamanan.
+        </p>
+      </div>
+
+      {notice && <div className="alert alert-success text-xs">{notice}</div>}
+      {error && <div className="alert alert-error text-xs">{error}</div>}
+
+      <div role="tablist" className="tabs tabs-box bg-base-100 p-1">
+        {(
+          [
+            ['umum', 'Umum'],
+            ['qris', 'Payhook & QRIS DANA Bisnis'],
+            ['media', 'Media Cloudinary'],
+            ['keamanan', 'Keamanan'],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            onClick={() => setTab(key)}
+            className={`tab text-xs font-medium ${tab === key ? 'tab-active' : ''}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <form onSubmit={handleSave} className="rounded-box border border-base-300 bg-base-100 p-6 space-y-4">
+        {tab === 'umum' && (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <label className="form-control">
+              <span className="label-text text-xs font-semibold">Nama Toko</span>
+              <input
+                type="text"
+                value={storeName}
+                onChange={(e) => setStoreName(e.target.value)}
+                className="input input-sm mt-1 w-full"
+              />
+            </label>
+            <label className="form-control">
+              <span className="label-text text-xs font-semibold">Email Bantuan</span>
+              <input
+                type="email"
+                value={supportEmail}
+                onChange={(e) => setSupportEmail(e.target.value)}
+                className="input input-sm mt-1 w-full"
+              />
+            </label>
+            <label className="form-control sm:col-span-2">
+              <span className="label-text text-xs font-semibold">Tagline Singkat</span>
+              <input
+                type="text"
+                value={tagline}
+                onChange={(e) => setTagline(e.target.value)}
+                className="input input-sm mt-1 w-full"
+              />
+            </label>
+            <label className="form-control">
+              <span className="label-text text-xs font-semibold">WhatsApp Bantuan (opsional)</span>
+              <input
+                type="text"
+                value={supportWhatsapp}
+                onChange={(e) => setSupportWhatsapp(e.target.value)}
+                placeholder="62812xxxxxxx"
+                className="input input-sm mt-1 w-full"
+              />
+            </label>
+          </div>
+        )}
+
+        {tab === 'qris' && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={`badge badge-sm ${settings.qrisConfigured ? 'badge-success badge-soft' : 'badge-warning'}`}>
+                {settings.qrisConfigured
+                  ? `QRIS Aktif${settings.qrisMerchantName ? ` · ${settings.qrisMerchantName}` : ''}`
+                  : 'QRIS Statis Belum Diisi'}
+              </span>
+              <span className={`badge badge-sm ${settings.payhookSecretConfigured ? 'badge-success badge-soft' : 'badge-warning'}`}>
+                {settings.payhookSecretConfigured ? 'Payhook Secret Aktif' : 'Payhook Secret Belum Diisi'}
+              </span>
+            </div>
+
+            <label className="form-control block">
+              <span className="label-text text-xs font-semibold">
+                String Payload QRIS Statis DANA Bisnis {settings.qrisConfigured ? '(kosongkan jika tidak diganti)' : ''}
+              </span>
+              <textarea
+                rows={3}
+                value={qrisStaticPayload}
+                onChange={(e) => setQrisStaticPayload(e.target.value)}
+                placeholder="00020101021126610014COM.GO-JEK.WWW...6304XXXX"
+                className="textarea mt-1 w-full font-mono text-xs"
+              />
+              <span className="mt-1 block text-[11px] text-base-content/60">
+                Scan gambar QRIS DANA Bisnis Anda dengan QR scanner teks lalu tempel string yang diawali <code>000201</code> di sini. Server akan memvalidasi checksum CRC16 dan mengenkripsinya dengan AES-256-GCM.
+              </span>
+            </label>
+
+            <label className="form-control block">
+              <span className="label-text text-xs font-semibold">
+                Payhook Webhook Secret (HMAC-SHA256) {settings.payhookSecretConfigured ? '(kosongkan jika tetap)' : ''}
+              </span>
+              <input
+                type="password"
+                value={payhookWebhookSecret}
+                onChange={(e) => setPayhookWebhookSecret(e.target.value)}
+                placeholder="Minimal 16 karakter acak"
+                className="input input-sm mt-1 w-full font-mono"
+              />
+              <span className="mt-1 block text-[11px] text-base-content/60">
+                Samakan secret ini dengan pengaturan Payhook Anda agar setiap notifikasi DANA Bisnis terverifikasi kriptografis.
+              </span>
+            </label>
+          </div>
+        )}
+
+        {tab === 'media' && (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <label className="form-control">
+              <span className="label-text text-xs font-semibold">Cloudinary Cloud Name (opsional)</span>
+              <input
+                type="text"
+                value={cloudinaryCloudName}
+                onChange={(e) => setCloudinaryCloudName(e.target.value)}
+                placeholder="contoh-cloud"
+                className="input input-sm mt-1 w-full"
+              />
+            </label>
+            <label className="form-control">
+              <span className="label-text text-xs font-semibold">Cloudinary Unsigned Upload Preset</span>
+              <input
+                type="text"
+                value={cloudinaryUploadPreset}
+                onChange={(e) => setCloudinaryUploadPreset(e.target.value)}
+                placeholder="tokohijau_products"
+                className="input input-sm mt-1 w-full"
+              />
+            </label>
+            <p className="text-xs text-base-content/60 sm:col-span-2">
+              Opsional: jika dikosongkan, Anda tetap bisa mengisi URL gambar produk langsung menggunakan link <code>https://</code>.
+            </p>
+          </div>
+        )}
+
+        {tab === 'keamanan' && (
+          <div className="space-y-3 text-xs">
+            <div className="rounded-box bg-base-200 p-4 space-y-2">
+              <div className="font-bold text-sm">Status Hardening Produksi</div>
+              <ul className="space-y-1.5">
+                <li>✓ Zero-Trust Admin Guard 2 Lapis (Astro Middleware + Hono API) — tanpa preview bypass</li>
+                <li>✓ Enkripsi AES-256-GCM untuk stok lisensi digital &amp; rahasia QRIS/Payhook di D1</li>
+                <li>✓ Verifikasi HMAC-SHA256 (constant-time) + replay window 5 menit pada Payhook</li>
+                <li>✓ Proteksi CSRF/Origin, HSTS, strict CSP, X-Frame-Options: DENY, dan Cache-Control: no-store</li>
+                <li>✓ Anti-oversell atomic stock reservation &amp; D1 rate limiting per user/IP</li>
+              </ul>
+            </div>
+
+            <div className="rounded-box border border-base-300 p-4 space-y-1.5">
+              <div className="font-semibold">URL Produksi: <code className="text-primary">{appUrl}</code></div>
+              <div className="font-semibold">Daftar Email Admin Terdaftar (Google SSO):</div>
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {adminEmails.map((em) => (
+                  <span key={em} className="badge badge-primary badge-soft badge-sm font-mono">
+                    {em}
+                  </span>
+                ))}
+              </div>
+              <p className="pt-1 text-[11px] text-base-content/60">
+                Untuk menambah atau menghapus email admin, ubah Cloudflare Worker secret <code>ADMIN_EMAILS</code> (dipisah koma).
+              </p>
+            </div>
+          </div>
+        )}
+
+        {tab !== 'keamanan' && (
+          <div className="pt-2">
+            <button type="submit" disabled={saving} className="btn btn-primary btn-sm">
+              {saving ? 'Menyimpan...' : 'Simpan Pengaturan'}
+            </button>
+          </div>
+        )}
+      </form>
+    </div>
+  );
+}

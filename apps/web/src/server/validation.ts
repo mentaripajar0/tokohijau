@@ -1,0 +1,106 @@
+import { z } from 'zod';
+
+/**
+ * Only permit safe https:// image URLs (prevents javascript:, data:, vbscript:, http: mixed content).
+ */
+export function isSafeHttpsUrl(value: string | null | undefined): boolean {
+  if (!value || value.trim() === '') return true;
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function slugify(input: string): string {
+  const base = input
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+  return base || `produk-${Date.now().toString(36)}`;
+}
+
+export function formatIdr(amount: number): string {
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0,
+  }).format(amount);
+}
+
+export const createProductSchema = z.object({
+  name: z.string().trim().min(2, 'Nama produk minimal 2 karakter').max(120),
+  slug: z.string().trim().max(80).optional(),
+  description: z.string().trim().max(2000).default(''),
+  category: z.string().trim().min(1).max(48).default('Digital'),
+  price: z.number().int().min(1000, 'Harga minimal Rp 1.000').max(100_000_000),
+  imageUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .nullable()
+    .optional()
+    .refine((v) => isSafeHttpsUrl(v), 'URL gambar harus menggunakan https://'),
+  deliveryType: z.enum(['unique_stock', 'reusable_link']).default('unique_stock'),
+  reusableContent: z.string().trim().max(4000).optional(),
+  isActive: z.boolean().default(true),
+});
+
+export const updateProductSchema = createProductSchema.partial();
+
+export const addStocksSchema = z.object({
+  items: z
+    .array(z.string().trim().min(1).max(2000))
+    .min(1, 'Masukkan minimal 1 item stok')
+    .max(500, 'Maksimal 500 item sekali tambah'),
+});
+
+export const createCouponSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(3, 'Kode kupon minimal 3 karakter')
+    .max(32)
+    .regex(/^[A-Za-z0-9_-]+$/, 'Kode kupon hanya boleh huruf, angka, - atau _')
+    .transform((s) => s.toUpperCase()),
+  discountType: z.enum(['percent', 'fixed']),
+  discountValue: z.number().int().min(1),
+  minPurchase: z.number().int().min(0).default(0),
+  maxDiscount: z.number().int().min(1).nullable().optional(),
+  maxUses: z.number().int().min(1).nullable().optional(),
+  expiresAt: z.number().int().nullable().optional(),
+  isActive: z.boolean().default(true),
+});
+
+export const checkoutSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        productId: z.string().min(1).max(64),
+        quantity: z.number().int().min(1).max(20),
+      }),
+    )
+    .min(1, 'Keranjang belanja kosong')
+    .max(10),
+  couponCode: z.string().trim().max(32).optional().nullable(),
+});
+
+export const validateCouponRequestSchema = z.object({
+  code: z.string().trim().min(1).max(32),
+  subtotal: z.number().int().min(1),
+});
+
+export const updateSettingsSchema = z.object({
+  storeName: z.string().trim().min(2).max(80).optional(),
+  tagline: z.string().trim().max(160).optional(),
+  supportEmail: z.string().trim().email().max(120).optional().or(z.literal('')),
+  supportWhatsapp: z.string().trim().max(32).optional(),
+  qrisStaticPayload: z.string().trim().max(1024).optional(),
+  payhookWebhookSecret: z.string().trim().min(16).max(256).optional().or(z.literal('')),
+  cloudinaryCloudName: z.string().trim().max(80).optional(),
+  cloudinaryUploadPreset: z.string().trim().max(80).optional(),
+});

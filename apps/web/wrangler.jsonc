@@ -15,7 +15,7 @@
     {
       "binding": "DB",
       "database_name": "tokohijau-db",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "database_id": "5537b434-69f5-4156-ae60-9d710ce55d62",
       "migrations_dir": "src/db/migrations"
     }
   ]

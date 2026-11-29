@@ -1,0 +1,143 @@
+import { eq } from 'drizzle-orm';
+import { createDb } from '../db';
+import { storeSettings } from '../db/schema';
+import type { CloudflareEnv, StorePublicConfig } from '../types';
+import { isGoogleAuthConfigured } from './auth';
+import { decryptSecret, encryptSecret } from './crypto';
+import { validateStaticQris } from './qris';
+
+export interface StoreAdminSettings {
+  storeName: string;
+  tagline: string;
+  supportEmail: string;
+  supportWhatsapp: string;
+  qrisConfigured: boolean;
+  qrisMerchantName: string | null;
+  payhookSecretConfigured: boolean;
+  cloudinaryCloudName: string;
+  cloudinaryUploadPreset: string;
+}
+
+const DEFAULTS = {
+  storeName: 'TokoHijau',
+  tagline: 'Produk digital siap pakai, bayar QRIS, langsung masuk akun.',
+  supportEmail: 'mentari.pajar0@gmail.com',
+  supportWhatsapp: '',
+  cloudinaryCloudName: '',
+  cloudinaryUploadPreset: '',
+};
+
+const SECRET_KEYS = new Set(['qris_static_payload', 'payhook_webhook_secret']);
+
+async function loadRawMap(env: CloudflareEnv): Promise<Map<string, { value: string; isSecret: boolean }>> {
+  const db = createDb(env.DB);
+  const rows = await db.select().from(storeSettings);
+  const map = new Map<string, { value: string; isSecret: boolean }>();
+  for (const row of rows) {
+    let decoded = row.valueEncrypted;
+    if (row.isSecret && decoded.startsWith('v1:') && env.ENCRYPTION_KEY) {
+      try {
+        decoded = await decryptSecret(decoded, env.ENCRYPTION_KEY);
+      } catch {
+        decoded = '';
+      }
+    }
+    map.set(row.key, { value: decoded, isSecret: row.isSecret });
+  }
+  return map;
+}
+
+export async function getSettingValue(env: CloudflareEnv, key: string): Promise<string | null> {
+  if (!env?.DB) return null;
+  const db = createDb(env.DB);
+  const rows = await db.select().from(storeSettings).where(eq(storeSettings.key, key)).limit(1);
+  const row = rows[0];
+  if (!row) return null;
+  if (row.isSecret && row.valueEncrypted.startsWith('v1:') && env.ENCRYPTION_KEY) {
+    return decryptSecret(row.valueEncrypted, env.ENCRYPTION_KEY);
+  }
+  return row.valueEncrypted;
+}
+
+export async function upsertSetting(
+  env: CloudflareEnv,
+  key: string,
+  plainValue: string,
+): Promise<void> {
+  const db = createDb(env.DB);
+  const isSecret = SECRET_KEYS.has(key);
+  const storedValue = isSecret
+    ? await encryptSecret(plainValue, env.ENCRYPTION_KEY)
+    : plainValue;
+  const now = Math.floor(Date.now() / 1000);
+
+  await db
+    .insert(storeSettings)
+    .values({
+      key,
+      valueEncrypted: storedValue,
+      isSecret,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: storeSettings.key,
+      set: {
+        valueEncrypted: storedValue,
+        isSecret,
+        updatedAt: now,
+      },
+    });
+}
+
+export async function getPublicStoreConfig(env?: CloudflareEnv): Promise<StorePublicConfig> {
+  if (!env?.DB) {
+    return {
+      storeName: DEFAULTS.storeName,
+      tagline: DEFAULTS.tagline,
+      supportEmail: DEFAULTS.supportEmail,
+      supportWhatsapp: DEFAULTS.supportWhatsapp,
+      qrisConfigured: false,
+      googleAuthConfigured: isGoogleAuthConfigured(env),
+    };
+  }
+  const map = await loadRawMap(env);
+  const qrisPayload = map.get('qris_static_payload')?.value ?? '';
+  return {
+    storeName: map.get('store_name')?.value || DEFAULTS.storeName,
+    tagline: map.get('tagline')?.value || DEFAULTS.tagline,
+    supportEmail: map.get('support_email')?.value || DEFAULTS.supportEmail,
+    supportWhatsapp: map.get('support_whatsapp')?.value || DEFAULTS.supportWhatsapp,
+    qrisConfigured: validateStaticQris(qrisPayload).valid,
+    googleAuthConfigured: isGoogleAuthConfigured(env),
+  };
+}
+
+export async function getAdminStoreSettings(env: CloudflareEnv): Promise<StoreAdminSettings> {
+  const map = await loadRawMap(env);
+  const qrisPayload = map.get('qris_static_payload')?.value ?? '';
+  const qrisCheck = qrisPayload ? validateStaticQris(qrisPayload) : { valid: false };
+  const payhookSecret = map.get('payhook_webhook_secret')?.value || env.PAYHOOK_WEBHOOK_SECRET || '';
+
+  return {
+    storeName: map.get('store_name')?.value || DEFAULTS.storeName,
+    tagline: map.get('tagline')?.value || DEFAULTS.tagline,
+    supportEmail: map.get('support_email')?.value || DEFAULTS.supportEmail,
+    supportWhatsapp: map.get('support_whatsapp')?.value || DEFAULTS.supportWhatsapp,
+    qrisConfigured: qrisCheck.valid,
+    qrisMerchantName: qrisCheck.merchantName ?? null,
+    payhookSecretConfigured: payhookSecret.length >= 16,
+    cloudinaryCloudName:
+      map.get('cloudinary_cloud_name')?.value || env.CLOUDINARY_CLOUD_NAME || '',
+    cloudinaryUploadPreset: map.get('cloudinary_upload_preset')?.value || '',
+  };
+}
+
+export async function getEffectivePayhookSecret(env: CloudflareEnv): Promise<string> {
+  const dbSecret = await getSettingValue(env, 'payhook_webhook_secret');
+  return (dbSecret && dbSecret.trim()) || env.PAYHOOK_WEBHOOK_SECRET || '';
+}
+
+export async function getStaticQrisPayload(env: CloudflareEnv): Promise<string> {
+  const payload = await getSettingValue(env, 'qris_static_payload');
+  return payload?.trim() ?? '';
+}

@@ -1,0 +1,97 @@
+---
+import StoreLayout from '../layouts/StoreLayout.astro';
+import { isGoogleAuthConfigured } from '../server/auth';
+
+const user = Astro.locals.user;
+const isAdmin = Astro.locals.isAdmin;
+const rawNext = Astro.url.searchParams.get('next') ?? '/';
+// Prevent open redirect: only allow relative internal paths starting with single '/'
+const safeNext = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/';
+
+if (user) {
+  if (safeNext.startsWith('/admin') && !isAdmin) {
+    return Astro.redirect('/');
+  }
+  return Astro.redirect(safeNext);
+}
+
+const googleReady = isGoogleAuthConfigured(Astro.locals.runtime?.env);
+---
+
+<StoreLayout title="Masuk — TokoHijau">
+  <div class="flex min-h-screen items-center justify-center px-4 py-12">
+    <div class="card w-full max-w-md border border-base-300 bg-base-100 shadow-sm">
+      <div class="card-body p-6 sm:p-8">
+        <div class="flex items-center gap-2.5">
+          <span class="flex size-9 items-center justify-center rounded-lg bg-primary text-sm font-extrabold text-primary-content">
+            TH
+          </span>
+          <div>
+            <h1 class="text-lg font-bold tracking-tight">Masuk ke TokoHijau</h1>
+            <p class="text-xs text-base-content/60">Autentikasi aman melalui Google SSO</p>
+          </div>
+        </div>
+
+        <p class="mt-4 text-sm text-base-content/75">
+          Gunakan akun Google Anda agar riwayat pesanan, file, dan kode lisensi digital tersimpan aman di akun Anda.
+        </p>
+
+        {!googleReady && (
+          <div class="alert alert-warning mt-4 text-xs">
+            <span>Google SSO sedang dalam tahap konfigurasi oleh admin server.</span>
+          </div>
+        )}
+
+        <div id="login-error" class="alert alert-error mt-4 hidden text-xs"></div>
+
+        <button
+          id="google-signin-btn"
+          type="button"
+          disabled={!googleReady}
+          data-next={safeNext}
+          class="btn btn-primary mt-5 w-full gap-2"
+        >
+          <svg class="size-4" viewBox="0 0 24 24">
+            <path fill="currentColor" d="M21.35 11.1h-9.18v2.98h5.27c-.23 1.24-.92 2.29-1.97 3v2.49h3.19c1.86-1.71 2.94-4.24 2.94-7.24 0-.42-.04-.83-.11-1.23z"/>
+            <path fill="currentColor" opacity="0.85" d="M12.17 22c2.65 0 4.88-.88 6.51-2.38l-3.19-2.49c-.88.59-2 .95-3.32.95-2.55 0-4.72-1.72-5.49-4.04H3.39v2.56C5.01 19.82 8.33 22 12.17 22z"/>
+          </svg>
+          Lanjutkan dengan Google
+        </button>
+
+        <div class="mt-4 text-center">
+          <a href="/" class="link link-hover text-xs text-base-content/60">← Kembali ke Katalog</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script is:inline>
+    const btn = document.getElementById('google-signin-btn');
+    const errBox = document.getElementById('login-error');
+    btn?.addEventListener('click', async () => {
+      btn.setAttribute('disabled', 'true');
+      errBox?.classList.add('hidden');
+      const nextUrl = btn.getAttribute('data-next') || '/';
+      try {
+        const res = await fetch('/api/auth/sign-in/social', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ provider: 'google', callbackURL: nextUrl }),
+        });
+        const data = await res.json();
+        if (data?.url) {
+          window.location.href = data.url;
+          return;
+        }
+        throw new Error(data?.error?.message || data?.message || 'Gagal memulai login Google.');
+      } catch (err) {
+        if (errBox) {
+          errBox.textContent = err instanceof Error ? err.message : 'Gagal memulai login Google.';
+          errBox.classList.remove('hidden');
+        }
+        btn.removeAttribute('disabled');
+      }
+    });
+  </script>
+</StoreLayout>

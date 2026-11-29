@@ -1,16 +1,40 @@
 @import "tailwindcss";
+@plugin "daisyui";
 
-@theme {
-  --color-brand: #059669;
-  --color-brand-dark: #047857;
-  --color-surface: #f8fafc;
-  --color-ink: #0f172a;
-  --color-muted: #475569;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+@plugin "daisyui/theme" {
+  name: "tokohijau";
+  default: true;
+  color-scheme: light;
+  --color-base-100: oklch(100% 0 0);
+  --color-base-200: oklch(98% 0.004 247);
+  --color-base-300: oklch(93% 0.008 247);
+  --color-base-content: oklch(21% 0.034 264);
+  --color-primary: oklch(59.6% 0.145 163.2);
+  --color-primary-content: oklch(98% 0.01 163);
+  --color-secondary: oklch(44% 0.04 257);
+  --color-secondary-content: oklch(98% 0.005 257);
+  --color-accent: oklch(69.6% 0.17 162.48);
+  --color-accent-content: oklch(18% 0.04 163);
+  --color-neutral: oklch(25% 0.03 260);
+  --color-neutral-content: oklch(98% 0.005 260);
+  --color-info: oklch(62% 0.16 245);
+  --color-info-content: oklch(98% 0.01 245);
+  --color-success: oklch(60% 0.15 155);
+  --color-success-content: oklch(98% 0.01 155);
+  --color-warning: oklch(78% 0.16 75);
+  --color-warning-content: oklch(22% 0.05 75);
+  --color-error: oklch(58% 0.21 25);
+  --color-error-content: oklch(98% 0.01 25);
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.75rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
 }
 
 html {
-  color: var(--color-ink);
-  background-color: #ffffff;
-  font-family: var(--font-sans);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }

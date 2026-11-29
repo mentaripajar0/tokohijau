@@ -1,7 +1,8 @@
 export interface CloudflareEnv {
   DB: D1Database;
   APP_URL: string;
-  ADMIN_EMAIL: string;
+  ADMIN_EMAIL?: string;
+  ADMIN_EMAILS?: string;
   BETTER_AUTH_SECRET: string;
   GOOGLE_CLIENT_ID: string;
   GOOGLE_CLIENT_SECRET: string;
@@ -19,4 +20,29 @@ export interface SessionUser {
   image?: string | null;
   emailVerified: boolean;
   role: 'customer' | 'admin';
+}
+
+export type DeliveryType = 'unique_stock' | 'reusable_link';
+export type OrderStatus = 'pending' | 'paid' | 'expired' | 'cancelled';
+
+export interface PublicProduct {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  category: string;
+  price: number;
+  imageUrl: string | null;
+  deliveryType: DeliveryType;
+  availableStock: number; // -1 for unlimited reusable_link
+  isActive: boolean;
+}
+
+export interface StorePublicConfig {
+  storeName: string;
+  tagline: string;
+  supportEmail: string;
+  supportWhatsapp: string;
+  qrisConfigured: boolean;
+  googleAuthConfigured: boolean;
 }

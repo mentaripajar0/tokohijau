@@ -1,5 +1,48 @@
+import { and, desc, eq, gt, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
-import type { CloudflareEnv, SessionUser } from '../types';
+import { createDb } from '../db';
+import {
+  auditLogs,
+  coupons,
+  orderItems,
+  orders,
+  products,
+  productStocks,
+  webhookLogs,
+} from '../db/schema';
+import type { CloudflareEnv, PublicProduct, SessionUser } from '../types';
+import { getAdminEmailSet } from './auth';
+import { encryptSecret, signHmacSha256Hex } from './crypto';
+import {
+  confirmOrderPaid,
+  createCheckoutOrder,
+  evaluateCoupon,
+  getUserOrdersWithDeliveries,
+  releaseExpiredOrders,
+} from './orders';
+import {
+  parsePayhookPayload,
+  validateWebhookTimestamp,
+  verifyPayhookSignature,
+} from './payhook';
+import { validateStaticQris } from './qris';
+import { checkRateLimit, getClientIp, recordAuditLog } from './rate-limit';
+import {
+  getAdminStoreSettings,
+  getEffectivePayhookSecret,
+  getPublicStoreConfig,
+  upsertSetting,
+} from './settings';
+import {
+  addStocksSchema,
+  checkoutSchema,
+  createCouponSchema,
+  createProductSchema,
+  slugify,
+  updateProductSchema,
+  updateSettingsSchema,
+  validateCouponRequestSchema,
+} from './validation';
 
 export interface ApiBindings {
   env: CloudflareEnv;
@@ -10,6 +53,9 @@ export interface ApiBindings {
 export function createApiApp() {
   const app = new Hono<{ Bindings: ApiBindings }>().basePath('/api');
 
+  // ==========================================
+  // Public Endpoints
+  // ==========================================
   app.get('/health', (c) => {
     return c.json({
       ok: true,
@@ -18,7 +64,312 @@ export function createApiApp() {
     });
   });
 
-  // Lapis 2: Zero-trust admin guard inside Hono independent of Astro middleware
+  app.get('/config', async (c) => {
+    const config = await getPublicStoreConfig(c.env?.env);
+    return c.json({ ok: true, config });
+  });
+
+  app.get('/me', (c) => {
+    return c.json({
+      ok: true,
+      user: c.env?.user ?? null,
+      isAdmin: Boolean(c.env?.isAdmin),
+    });
+  });
+
+  app.get('/products', async (c) => {
+    const env = c.env?.env;
+    if (!env?.DB) {
+      return c.json({ ok: true, products: [] });
+    }
+    await releaseExpiredOrders(env);
+    const db = createDb(env.DB);
+    const rows = await db
+      .select()
+      .from(products)
+      .where(eq(products.isActive, true))
+      .orderBy(desc(products.createdAt));
+
+    const stockCounts = await db
+      .select({
+        productId: productStocks.productId,
+        count: sql<number>`count(*)`,
+      })
+      .from(productStocks)
+      .where(eq(productStocks.status, 'available'))
+      .groupBy(productStocks.productId);
+
+    const stockMap = new Map(stockCounts.map((s) => [s.productId, Number(s.count)]));
+
+    const list: PublicProduct[] = rows.map((p) => ({
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      description: p.description,
+      category: p.category,
+      price: p.price,
+      imageUrl: p.imageUrl ?? null,
+      deliveryType: p.deliveryType as 'unique_stock' | 'reusable_link',
+      availableStock: p.deliveryType === 'reusable_link' ? -1 : (stockMap.get(p.id) ?? 0),
+      isActive: p.isActive,
+    }));
+
+    return c.json({ ok: true, products: list });
+  });
+
+  // ==========================================
+  // Payhook QRIS Webhook (HMAC-SHA256 Verified)
+  // ==========================================
+  app.post('/webhooks/payhook', async (c) => {
+    const started = Date.now();
+    const env = c.env?.env;
+    if (!env?.DB) {
+      return c.json({ error: { code: 'DB_UNAVAILABLE', message: 'Database belum siap.' } }, 503);
+    }
+
+    const ip = getClientIp(c.req.raw);
+    const rl = await checkRateLimit(env, `webhook:${ip}`, 60, 60);
+    if (!rl.allowed) {
+      return c.json(
+        { error: { code: 'RATE_LIMITED', message: 'Terlalu banyak permintaan webhook.' } },
+        429,
+      );
+    }
+
+    const rawBody = await c.req.text();
+    if (!rawBody || rawBody.length > 64_000) {
+      return c.json({ error: { code: 'INVALID_BODY', message: 'Payload webhook tidak valid.' } }, 400);
+    }
+
+    const secret = await getEffectivePayhookSecret(env);
+    const db = createDb(env.DB);
+    const now = Math.floor(Date.now() / 1000);
+    const parsed = await parsePayhookPayload(rawBody);
+
+    const tsHeader =
+      c.req.header('x-payhook-timestamp') ?? c.req.header('x-timestamp') ?? null;
+    const tsValid = validateWebhookTimestamp(tsHeader, now);
+    const sigValid =
+      Boolean(secret) && tsValid && (await verifyPayhookSignature(rawBody, c.req.raw.headers, secret));
+
+    if (!sigValid) {
+      await db.insert(webhookLogs).values({
+        id: crypto.randomUUID(),
+        eventId: null,
+        eventType: parsed.eventType,
+        invoiceCode: parsed.invoiceCode,
+        amount: parsed.amount,
+        signatureValid: false,
+        httpStatus: 401,
+        processingMs: Date.now() - started,
+        rawPayload: parsed.rawSummary,
+        note: tsValid ? 'Signature HMAC-SHA256 tidak valid' : 'Timestamp webhook kedaluwarsa',
+        createdAt: now,
+      });
+      return c.json(
+        { error: { code: 'INVALID_SIGNATURE', message: 'Signature webhook tidak valid.' } },
+        401,
+      );
+    }
+
+    // Idempotency check
+    const existingLog = await db
+      .select({ id: webhookLogs.id })
+      .from(webhookLogs)
+      .where(eq(webhookLogs.eventId, parsed.eventId))
+      .limit(1);
+    if (existingLog.length > 0) {
+      return c.json({ ok: true, duplicate: true, eventId: parsed.eventId });
+    }
+
+    await releaseExpiredOrders(env);
+
+    // Match pending order by invoiceCode first, or exact unique totalAmount
+    let matchedOrder: typeof orders.$inferSelect | null = null;
+    if (parsed.invoiceCode) {
+      const byInv = await db
+        .select()
+        .from(orders)
+        .where(and(eq(orders.invoiceCode, parsed.invoiceCode), eq(orders.status, 'pending')))
+        .limit(1);
+      matchedOrder = byInv[0] ?? null;
+      // If amount also supplied, verify it matches to prevent partial-payment spoof
+      if (matchedOrder && parsed.amount !== null && matchedOrder.totalAmount !== parsed.amount) {
+        matchedOrder = null;
+      }
+    } else if (parsed.amount !== null) {
+      const byAmount = await db
+        .select()
+        .from(orders)
+        .where(
+          and(
+            eq(orders.status, 'pending'),
+            eq(orders.totalAmount, parsed.amount),
+            gt(orders.expiresAt, now),
+          ),
+        )
+        .limit(2);
+      if (byAmount.length === 1) {
+        matchedOrder = byAmount[0];
+      }
+    }
+
+    let note = 'Webhook diterima tanpa pesanan pending yang cocok.';
+    let matchedInvoice: string | null = parsed.invoiceCode;
+
+    if (matchedOrder) {
+      const res = await confirmOrderPaid(env, matchedOrder.id, `payhook:${parsed.provider}`);
+      matchedInvoice = res.invoiceCode;
+      note = res.alreadyPaid
+        ? 'Pesanan sudah berstatus lunas sebelumnya.'
+        : 'Pembayaran terkonfirmasi dan produk digital dikirim otomatis.';
+    }
+
+    await db.insert(webhookLogs).values({
+      id: crypto.randomUUID(),
+      eventId: parsed.eventId,
+      eventType: parsed.eventType,
+      invoiceCode: matchedInvoice,
+      amount: parsed.amount,
+      signatureValid: true,
+      httpStatus: 200,
+      processingMs: Date.now() - started,
+      rawPayload: parsed.rawSummary,
+      note,
+      createdAt: now,
+    });
+
+    return c.json({
+      ok: true,
+      matched: Boolean(matchedOrder),
+      invoiceCode: matchedInvoice,
+      note,
+    });
+  });
+
+  // ==========================================
+  // Authenticated Buyer Endpoints
+  // ==========================================
+  app.post('/coupons/validate', async (c) => {
+    const user = c.env?.user;
+    if (!user) {
+      return c.json({ error: { code: 'UNAUTHORIZED', message: 'Silakan masuk terlebih dahulu.' } }, 401);
+    }
+    const env = c.env.env;
+    const rl = await checkRateLimit(env, `coupon:${user.id}`, 20, 60);
+    if (!rl.allowed) {
+      return c.json({ error: { code: 'RATE_LIMITED', message: 'Terlalu banyak percobaan kupon.' } }, 429);
+    }
+
+    const body = await c.req.json().catch(() => null);
+    const parsed = validateCouponRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json(
+        { error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message ?? 'Input tidak valid.' } },
+        400,
+      );
+    }
+
+    const result = await evaluateCoupon(env, parsed.data.code, parsed.data.subtotal);
+    if (!result.valid) {
+      return c.json({ error: { code: 'INVALID_COUPON', message: result.message } }, 400);
+    }
+    return c.json({ ok: true, code: result.code, discountAmount: result.discountAmount });
+  });
+
+  app.post('/checkout', async (c) => {
+    const user = c.env?.user;
+    if (!user) {
+      return c.json({ error: { code: 'UNAUTHORIZED', message: 'Masuk dengan Google terlebih dahulu untuk membeli.' } }, 401);
+    }
+    const env = c.env.env;
+    const rl = await checkRateLimit(env, `checkout:${user.id}`, 10, 60);
+    if (!rl.allowed) {
+      return c.json({ error: { code: 'RATE_LIMITED', message: 'Terlalu banyak checkout dalam 1 menit. Tunggu sebentar.' } }, 429);
+    }
+
+    const body = await c.req.json().catch(() => null);
+    const parsed = checkoutSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json(
+        { error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message ?? 'Data keranjang tidak valid.' } },
+        400,
+      );
+    }
+
+    try {
+      const order = await createCheckoutOrder(env, user, parsed.data.items, parsed.data.couponCode);
+      return c.json({ ok: true, order }, 201);
+    } catch (err) {
+      return c.json(
+        {
+          error: {
+            code: 'CHECKOUT_FAILED',
+            message: err instanceof Error ? err.message : 'Gagal membuat pesanan.',
+          },
+        },
+        400,
+      );
+    }
+  });
+
+  app.get('/orders', async (c) => {
+    const user = c.env?.user;
+    if (!user) {
+      return c.json({ error: { code: 'UNAUTHORIZED', message: 'Silakan masuk terlebih dahulu.' } }, 401);
+    }
+    const list = await getUserOrdersWithDeliveries(c.env.env, user.id);
+    return c.json({ ok: true, orders: list });
+  });
+
+  app.get('/orders/:id', async (c) => {
+    const user = c.env?.user;
+    if (!user) {
+      return c.json({ error: { code: 'UNAUTHORIZED', message: 'Silakan masuk terlebih dahulu.' } }, 401);
+    }
+    const orderId = c.req.param('id');
+    const list = await getUserOrdersWithDeliveries(c.env.env, user.id);
+    const found = list.find((o) => o.id === orderId);
+    if (!found) {
+      return c.json({ error: { code: 'NOT_FOUND', message: 'Pesanan tidak ditemukan.' } }, 404);
+    }
+    return c.json({ ok: true, order: found });
+  });
+
+  app.post('/orders/:id/cancel', async (c) => {
+    const user = c.env?.user;
+    if (!user) {
+      return c.json({ error: { code: 'UNAUTHORIZED', message: 'Silakan masuk terlebih dahulu.' } }, 401);
+    }
+    const env = c.env.env;
+    const db = createDb(env.DB);
+    const orderId = c.req.param('id');
+
+    const rows = await db
+      .select()
+      .from(orders)
+      .where(and(eq(orders.id, orderId), eq(orders.userId, user.id)))
+      .limit(1);
+    const ord = rows[0];
+    if (!ord) {
+      return c.json({ error: { code: 'NOT_FOUND', message: 'Pesanan tidak ditemukan.' } }, 404);
+    }
+    if (ord.status !== 'pending') {
+      return c.json({ error: { code: 'INVALID_STATE', message: 'Hanya pesanan menunggu bayar yang dapat dibatalkan.' } }, 400);
+    }
+
+    await db.update(orders).set({ status: 'cancelled' }).where(eq(orders.id, ord.id));
+    await db
+      .update(productStocks)
+      .set({ status: 'available', reservedOrderId: null, reservedUntil: null })
+      .where(and(eq(productStocks.reservedOrderId, ord.id), eq(productStocks.status, 'reserved')));
+
+    return c.json({ ok: true });
+  });
+
+  // ==========================================
+  // Lapis 2: Zero-Trust Admin Guard inside Hono
+  // ==========================================
   app.use('/admin/*', async (c, next) => {
     const user = c.env?.user ?? null;
     const isAdmin = Boolean(c.env?.isAdmin && user?.role === 'admin' && user.emailVerified);
@@ -40,7 +391,611 @@ export function createApiApp() {
   });
 
   app.get('/admin/ping', (c) => {
-    return c.json({ ok: true, role: 'admin' });
+    return c.json({ ok: true, role: 'admin', email: c.env.user?.email });
+  });
+
+  app.get('/admin/dashboard', async (c) => {
+    const env = c.env.env;
+    await releaseExpiredOrders(env);
+    const db = createDb(env.DB);
+
+    const [paidStats] = await db
+      .select({
+        count: sql<number>`count(*)`,
+        revenue: sql<number>`coalesce(sum(${orders.totalAmount}), 0)`,
+      })
+      .from(orders)
+      .where(eq(orders.status, 'paid'));
+
+    const [pendingStats] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(orders)
+      .where(eq(orders.status, 'pending'));
+
+    const allProducts = await db.select().from(products).orderBy(desc(products.createdAt));
+    const stockCounts = await db
+      .select({
+        productId: productStocks.productId,
+        count: sql<number>`count(*)`,
+      })
+      .from(productStocks)
+      .where(eq(productStocks.status, 'available'))
+      .groupBy(productStocks.productId);
+    const stockMap = new Map(stockCounts.map((s) => [s.productId, Number(s.count)]));
+
+    const lowStockProducts = allProducts
+      .filter((p) => p.deliveryType === 'unique_stock' && (stockMap.get(p.id) ?? 0) <= 5)
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        availableStock: stockMap.get(p.id) ?? 0,
+      }));
+
+    const recentOrders = await db
+      .select()
+      .from(orders)
+      .orderBy(desc(orders.createdAt))
+      .limit(10);
+
+    const recentAudits = await db
+      .select()
+      .from(auditLogs)
+      .orderBy(desc(auditLogs.createdAt))
+      .limit(15);
+
+    const settings = await getAdminStoreSettings(env);
+
+    return c.json({
+      ok: true,
+      stats: {
+        totalRevenue: Number(paidStats?.revenue ?? 0),
+        paidOrders: Number(paidStats?.count ?? 0),
+        pendingOrders: Number(pendingStats?.count ?? 0),
+        activeProducts: allProducts.filter((p) => p.isActive).length,
+        totalProducts: allProducts.length,
+      },
+      lowStockProducts,
+      recentOrders,
+      recentAudits,
+      readiness: {
+        qrisConfigured: settings.qrisConfigured,
+        payhookSecretConfigured: settings.payhookSecretConfigured,
+        adminEmails: Array.from(getAdminEmailSet(env)),
+      },
+    });
+  });
+
+  // ---- Admin Products ----
+  app.get('/admin/products', async (c) => {
+    const env = c.env.env;
+    await releaseExpiredOrders(env);
+    const db = createDb(env.DB);
+    const rows = await db.select().from(products).orderBy(desc(products.createdAt));
+
+    const stats = await db
+      .select({
+        productId: productStocks.productId,
+        status: productStocks.status,
+        count: sql<number>`count(*)`,
+      })
+      .from(productStocks)
+      .groupBy(productStocks.productId, productStocks.status);
+
+    const countMap = new Map<string, { available: number; reserved: number; sold: number }>();
+    for (const s of stats) {
+      const entry = countMap.get(s.productId) ?? { available: 0, reserved: 0, sold: 0 };
+      if (s.status === 'available') entry.available = Number(s.count);
+      if (s.status === 'reserved') entry.reserved = Number(s.count);
+      if (s.status === 'sold') entry.sold = Number(s.count);
+      countMap.set(s.productId, entry);
+    }
+
+    return c.json({
+      ok: true,
+      products: rows.map((p) => ({
+        id: p.id,
+        slug: p.slug,
+        name: p.name,
+        description: p.description,
+        category: p.category,
+        price: p.price,
+        imageUrl: p.imageUrl,
+        deliveryType: p.deliveryType,
+        hasReusableContent: Boolean(p.reusableContentEncrypted),
+        isActive: p.isActive,
+        stocks: countMap.get(p.id) ?? { available: 0, reserved: 0, sold: 0 },
+        createdAt: p.createdAt,
+        updatedAt: p.updatedAt,
+      })),
+    });
+  });
+
+  app.post('/admin/products', async (c) => {
+    const env = c.env.env;
+    const body = await c.req.json().catch(() => null);
+    const parsed = createProductSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json(
+        { error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message ?? 'Input tidak valid.' } },
+        400,
+      );
+    }
+
+    const db = createDb(env.DB);
+    const id = crypto.randomUUID();
+    const now = Math.floor(Date.now() / 1000);
+    const baseSlug = slugify(parsed.data.slug || parsed.data.name);
+    const existingSlug = await db
+      .select({ id: products.id })
+      .from(products)
+      .where(eq(products.slug, baseSlug))
+      .limit(1);
+    const finalSlug = existingSlug.length > 0 ? `${baseSlug}-${id.slice(0, 6)}` : baseSlug;
+
+    let encryptedReusable: string | null = null;
+    if (parsed.data.deliveryType === 'reusable_link' && parsed.data.reusableContent) {
+      encryptedReusable = await encryptSecret(parsed.data.reusableContent, env.ENCRYPTION_KEY);
+    }
+
+    await db.insert(products).values({
+      id,
+      slug: finalSlug,
+      name: parsed.data.name,
+      description: parsed.data.description,
+      category: parsed.data.category,
+      price: parsed.data.price,
+      imageUrl: parsed.data.imageUrl || null,
+      deliveryType: parsed.data.deliveryType,
+      reusableContentEncrypted: encryptedReusable,
+      isActive: parsed.data.isActive,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await recordAuditLog(env, {
+      actorEmail: c.env.user!.email,
+      action: 'product.create',
+      targetType: 'product',
+      targetId: id,
+      meta: { name: parsed.data.name, price: parsed.data.price },
+      ipAddress: getClientIp(c.req.raw),
+    });
+
+    return c.json({ ok: true, id, slug: finalSlug }, 201);
+  });
+
+  app.patch('/admin/products/:id', async (c) => {
+    const env = c.env.env;
+    const id = c.req.param('id');
+    const body = await c.req.json().catch(() => null);
+    const parsed = updateProductSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json(
+        { error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message ?? 'Input tidak valid.' } },
+        400,
+      );
+    }
+
+    const db = createDb(env.DB);
+    const existing = await db.select().from(products).where(eq(products.id, id)).limit(1);
+    if (!existing[0]) {
+      return c.json({ error: { code: 'NOT_FOUND', message: 'Produk tidak ditemukan.' } }, 404);
+    }
+
+    const updates: Partial<typeof products.$inferInsert> = {
+      updatedAt: Math.floor(Date.now() / 1000),
+    };
+    if (parsed.data.name !== undefined) updates.name = parsed.data.name;
+    if (parsed.data.description !== undefined) updates.description = parsed.data.description;
+    if (parsed.data.category !== undefined) updates.category = parsed.data.category;
+    if (parsed.data.price !== undefined) updates.price = parsed.data.price;
+    if (parsed.data.imageUrl !== undefined) updates.imageUrl = parsed.data.imageUrl || null;
+    if (parsed.data.deliveryType !== undefined) updates.deliveryType = parsed.data.deliveryType;
+    if (parsed.data.isActive !== undefined) updates.isActive = parsed.data.isActive;
+    if (parsed.data.reusableContent !== undefined && parsed.data.reusableContent.length > 0) {
+      updates.reusableContentEncrypted = await encryptSecret(
+        parsed.data.reusableContent,
+        env.ENCRYPTION_KEY,
+      );
+    }
+
+    await db.update(products).set(updates).where(eq(products.id, id));
+
+    await recordAuditLog(env, {
+      actorEmail: c.env.user!.email,
+      action: 'product.update',
+      targetType: 'product',
+      targetId: id,
+      meta: { fields: Object.keys(updates) },
+      ipAddress: getClientIp(c.req.raw),
+    });
+
+    return c.json({ ok: true });
+  });
+
+  app.delete('/admin/products/:id', async (c) => {
+    const env = c.env.env;
+    const id = c.req.param('id');
+    const db = createDb(env.DB);
+
+    const reserved = await db
+      .select({ id: productStocks.id })
+      .from(productStocks)
+      .where(and(eq(productStocks.productId, id), eq(productStocks.status, 'reserved')))
+      .limit(1);
+    if (reserved.length > 0) {
+      return c.json(
+        { error: { code: 'CONFLICT', message: 'Produk sedang memiliki pesanan aktif (reserved). Nonaktifkan saja dulu.' } },
+        409,
+      );
+    }
+
+    await db.delete(products).where(eq(products.id, id));
+    await recordAuditLog(env, {
+      actorEmail: c.env.user!.email,
+      action: 'product.delete',
+      targetType: 'product',
+      targetId: id,
+      ipAddress: getClientIp(c.req.raw),
+    });
+
+    return c.json({ ok: true });
+  });
+
+  app.post('/admin/products/:id/stocks', async (c) => {
+    const env = c.env.env;
+    const productId = c.req.param('id');
+    const body = await c.req.json().catch(() => null);
+    const parsed = addStocksSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json(
+        { error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message ?? 'Stok tidak valid.' } },
+        400,
+      );
+    }
+
+    const db = createDb(env.DB);
+    const prod = await db.select().from(products).where(eq(products.id, productId)).limit(1);
+    if (!prod[0]) {
+      return c.json({ error: { code: 'NOT_FOUND', message: 'Produk tidak ditemukan.' } }, 404);
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    for (const rawItem of parsed.data.items) {
+      const encrypted = await encryptSecret(rawItem, env.ENCRYPTION_KEY);
+      await db.insert(productStocks).values({
+        id: crypto.randomUUID(),
+        productId,
+        contentEncrypted: encrypted,
+        status: 'available',
+        reservedOrderId: null,
+        reservedUntil: null,
+        soldAt: null,
+        createdAt: now,
+      });
+    }
+
+    await recordAuditLog(env, {
+      actorEmail: c.env.user!.email,
+      action: 'stock.bulk_add',
+      targetType: 'product',
+      targetId: productId,
+      meta: { count: parsed.data.items.length },
+      ipAddress: getClientIp(c.req.raw),
+    });
+
+    return c.json({ ok: true, added: parsed.data.items.length }, 201);
+  });
+
+  // ---- Admin Orders ----
+  app.get('/admin/orders', async (c) => {
+    const env = c.env.env;
+    await releaseExpiredOrders(env);
+    const db = createDb(env.DB);
+    const statusFilter = c.req.query('status');
+
+    const rows = statusFilter && ['pending', 'paid', 'expired', 'cancelled'].includes(statusFilter)
+      ? await db
+          .select()
+          .from(orders)
+          .where(eq(orders.status, statusFilter))
+          .orderBy(desc(orders.createdAt))
+          .limit(100)
+      : await db.select().from(orders).orderBy(desc(orders.createdAt)).limit(100);
+
+    const allItems = await db.select().from(orderItems);
+    const itemsByOrder = new Map<string, typeof allItems>();
+    for (const it of allItems) {
+      const arr = itemsByOrder.get(it.orderId) ?? [];
+      arr.push(it);
+      itemsByOrder.set(it.orderId, arr);
+    }
+
+    return c.json({
+      ok: true,
+      orders: rows.map((o) => ({
+        ...o,
+        items: itemsByOrder.get(o.id) ?? [],
+      })),
+    });
+  });
+
+  app.post('/admin/orders/:id/confirm', async (c) => {
+    const env = c.env.env;
+    const id = c.req.param('id');
+    try {
+      const result = await confirmOrderPaid(env, id, `admin:${c.env.user!.email}`);
+      await recordAuditLog(env, {
+        actorEmail: c.env.user!.email,
+        action: 'order.manual_confirm',
+        targetType: 'order',
+        targetId: id,
+        meta: { invoiceCode: result.invoiceCode, alreadyPaid: result.alreadyPaid },
+        ipAddress: getClientIp(c.req.raw),
+      });
+      return c.json({ ok: true, ...result });
+    } catch (err) {
+      return c.json(
+        { error: { code: 'CONFIRM_FAILED', message: err instanceof Error ? err.message : 'Gagal konfirmasi.' } },
+        400,
+      );
+    }
+  });
+
+  app.post('/admin/orders/:id/cancel', async (c) => {
+    const env = c.env.env;
+    const db = createDb(env.DB);
+    const id = c.req.param('id');
+
+    const rows = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
+    const ord = rows[0];
+    if (!ord) {
+      return c.json({ error: { code: 'NOT_FOUND', message: 'Pesanan tidak ditemukan.' } }, 404);
+    }
+    if (ord.status !== 'pending') {
+      return c.json({ error: { code: 'INVALID_STATE', message: 'Hanya pesanan pending yang bisa dibatalkan.' } }, 400);
+    }
+
+    await db.update(orders).set({ status: 'cancelled' }).where(eq(orders.id, ord.id));
+    await db
+      .update(productStocks)
+      .set({ status: 'available', reservedOrderId: null, reservedUntil: null })
+      .where(and(eq(productStocks.reservedOrderId, ord.id), eq(productStocks.status, 'reserved')));
+
+    await recordAuditLog(env, {
+      actorEmail: c.env.user!.email,
+      action: 'order.cancel',
+      targetType: 'order',
+      targetId: id,
+      meta: { invoiceCode: ord.invoiceCode },
+      ipAddress: getClientIp(c.req.raw),
+    });
+
+    return c.json({ ok: true });
+  });
+
+  // ---- Admin Coupons ----
+  app.get('/admin/coupons', async (c) => {
+    const db = createDb(c.env.env.DB);
+    const rows = await db.select().from(coupons).orderBy(desc(coupons.createdAt));
+    return c.json({ ok: true, coupons: rows });
+  });
+
+  app.post('/admin/coupons', async (c) => {
+    const env = c.env.env;
+    const body = await c.req.json().catch(() => null);
+    const parsed = createCouponSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json(
+        { error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message ?? 'Kupon tidak valid.' } },
+        400,
+      );
+    }
+    if (parsed.data.discountType === 'percent' && parsed.data.discountValue > 99) {
+      return c.json({ error: { code: 'VALIDATION_ERROR', message: 'Diskon persen maksimal 99%.' } }, 400);
+    }
+
+    const db = createDb(env.DB);
+    const id = crypto.randomUUID();
+    try {
+      await db.insert(coupons).values({
+        id,
+        code: parsed.data.code,
+        discountType: parsed.data.discountType,
+        discountValue: parsed.data.discountValue,
+        minPurchase: parsed.data.minPurchase,
+        maxDiscount: parsed.data.maxDiscount ?? null,
+        maxUses: parsed.data.maxUses ?? null,
+        usedCount: 0,
+        expiresAt: parsed.data.expiresAt ?? null,
+        isActive: parsed.data.isActive,
+        createdAt: Math.floor(Date.now() / 1000),
+      });
+    } catch {
+      return c.json({ error: { code: 'DUPLICATE', message: 'Kode kupon sudah digunakan.' } }, 409);
+    }
+
+    await recordAuditLog(env, {
+      actorEmail: c.env.user!.email,
+      action: 'coupon.create',
+      targetType: 'coupon',
+      targetId: id,
+      meta: { code: parsed.data.code },
+      ipAddress: getClientIp(c.req.raw),
+    });
+
+    return c.json({ ok: true, id }, 201);
+  });
+
+  app.patch('/admin/coupons/:id', async (c) => {
+    const env = c.env.env;
+    const id = c.req.param('id');
+    const body = (await c.req.json().catch(() => ({}))) as { isActive?: boolean };
+    if (typeof body.isActive !== 'boolean') {
+      return c.json({ error: { code: 'VALIDATION_ERROR', message: 'Status isActive wajib boolean.' } }, 400);
+    }
+    const db = createDb(env.DB);
+    await db.update(coupons).set({ isActive: body.isActive }).where(eq(coupons.id, id));
+    await recordAuditLog(env, {
+      actorEmail: c.env.user!.email,
+      action: 'coupon.toggle',
+      targetType: 'coupon',
+      targetId: id,
+      meta: { isActive: body.isActive },
+      ipAddress: getClientIp(c.req.raw),
+    });
+    return c.json({ ok: true });
+  });
+
+  app.delete('/admin/coupons/:id', async (c) => {
+    const env = c.env.env;
+    const id = c.req.param('id');
+    const db = createDb(env.DB);
+    await db.delete(coupons).where(eq(coupons.id, id));
+    await recordAuditLog(env, {
+      actorEmail: c.env.user!.email,
+      action: 'coupon.delete',
+      targetType: 'coupon',
+      targetId: id,
+      ipAddress: getClientIp(c.req.raw),
+    });
+    return c.json({ ok: true });
+  });
+
+  // ---- Admin Webhooks ----
+  app.get('/admin/webhooks', async (c) => {
+    const env = c.env.env;
+    const db = createDb(env.DB);
+    const logs = await db
+      .select()
+      .from(webhookLogs)
+      .orderBy(desc(webhookLogs.createdAt))
+      .limit(50);
+
+    const secret = await getEffectivePayhookSecret(env);
+    const appUrl = (env.APP_URL || new URL(c.req.url).origin).replace(/\/+$/, '');
+
+    return c.json({
+      ok: true,
+      webhookUrl: `${appUrl}/api/webhooks/payhook`,
+      secretConfigured: secret.length >= 16,
+      logs,
+    });
+  });
+
+  app.post('/admin/webhooks/test', async (c) => {
+    const env = c.env.env;
+    const secret = await getEffectivePayhookSecret(env);
+    if (!secret) {
+      return c.json(
+        { error: { code: 'NOT_CONFIGURED', message: 'PAYHOOK_WEBHOOK_SECRET belum diatur.' } },
+        400,
+      );
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    const testPayload = JSON.stringify({
+      event: 'webhook.test',
+      event_id: `test-${crypto.randomUUID()}`,
+      app: 'dana_bisnis',
+      message: 'Uji koneksi Payhook HMAC-SHA256 dari Panel Admin',
+      timestamp: now,
+    });
+    const sig = await signHmacSha256Hex(`${now}.${testPayload}`, secret);
+
+    const internalReq = new Request(`${env.APP_URL || 'https://tokohijau.local'}/api/webhooks/payhook`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Payhook-Timestamp': String(now),
+        'X-Payhook-Signature': `sha256=${sig}`,
+      },
+      body: testPayload,
+    });
+
+    const resp = await app.fetch(internalReq, c.env);
+    const data = await resp.json();
+    return c.json({ ok: resp.ok, status: resp.status, result: data });
+  });
+
+  // ---- Admin Settings ----
+  app.get('/admin/settings', async (c) => {
+    const env = c.env.env;
+    const settings = await getAdminStoreSettings(env);
+    return c.json({
+      ok: true,
+      settings,
+      adminEmails: Array.from(getAdminEmailSet(env)),
+      appUrl: env.APP_URL,
+    });
+  });
+
+  app.put('/admin/settings', async (c) => {
+    const env = c.env.env;
+    const body = await c.req.json().catch(() => null);
+    const parsed = updateSettingsSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json(
+        { error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message ?? 'Pengaturan tidak valid.' } },
+        400,
+      );
+    }
+
+    const data = parsed.data;
+    const updatedKeys: string[] = [];
+
+    if (data.qrisStaticPayload !== undefined && data.qrisStaticPayload.length > 0) {
+      const check = validateStaticQris(data.qrisStaticPayload);
+      if (!check.valid) {
+        return c.json(
+          { error: { code: 'INVALID_QRIS', message: check.error ?? 'Payload QRIS statis tidak valid.' } },
+          400,
+        );
+      }
+      await upsertSetting(env, 'qris_static_payload', data.qrisStaticPayload);
+      updatedKeys.push('qris_static_payload');
+    }
+
+    if (data.payhookWebhookSecret && data.payhookWebhookSecret.length >= 16) {
+      await upsertSetting(env, 'payhook_webhook_secret', data.payhookWebhookSecret);
+      updatedKeys.push('payhook_webhook_secret');
+    }
+
+    if (data.storeName !== undefined) {
+      await upsertSetting(env, 'store_name', data.storeName);
+      updatedKeys.push('store_name');
+    }
+    if (data.tagline !== undefined) {
+      await upsertSetting(env, 'tagline', data.tagline);
+      updatedKeys.push('tagline');
+    }
+    if (data.supportEmail !== undefined) {
+      await upsertSetting(env, 'support_email', data.supportEmail);
+      updatedKeys.push('support_email');
+    }
+    if (data.supportWhatsapp !== undefined) {
+      await upsertSetting(env, 'support_whatsapp', data.supportWhatsapp);
+      updatedKeys.push('support_whatsapp');
+    }
+    if (data.cloudinaryCloudName !== undefined) {
+      await upsertSetting(env, 'cloudinary_cloud_name', data.cloudinaryCloudName);
+      updatedKeys.push('cloudinary_cloud_name');
+    }
+    if (data.cloudinaryUploadPreset !== undefined) {
+      await upsertSetting(env, 'cloudinary_upload_preset', data.cloudinaryUploadPreset);
+      updatedKeys.push('cloudinary_upload_preset');
+    }
+
+    await recordAuditLog(env, {
+      actorEmail: c.env.user!.email,
+      action: 'settings.update',
+      targetType: 'settings',
+      meta: { updatedKeys },
+      ipAddress: getClientIp(c.req.raw),
+    });
+
+    const settings = await getAdminStoreSettings(env);
+    return c.json({ ok: true, settings });
   });
 
   app.notFound((c) => {

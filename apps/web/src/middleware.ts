@@ -1,18 +1,26 @@
 import { defineMiddleware } from 'astro:middleware';
+import { resolveSession } from './server/auth';
 
-const SECURITY_HEADERS: Record<string, string> = {
+const BASE_SECURITY_HEADERS: Record<string, string> = {
   'X-Frame-Options': 'DENY',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
   'Content-Security-Policy':
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://api.cloudinary.com https://upload.imagekit.io; frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://api.cloudinary.com https://upload.imagekit.io; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com",
 };
 
-function applySecurityHeaders(response: Response): Response {
+function applySecurityHeaders(response: Response, requestUrl: URL, sensitive: boolean): Response {
   const headers = new Headers(response.headers);
-  for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+  for (const [key, value] of Object.entries(BASE_SECURITY_HEADERS)) {
     headers.set(key, value);
+  }
+  if (requestUrl.protocol === 'https:') {
+    headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  if (sensitive) {
+    headers.set('Cache-Control', 'no-store, private, max-age=0');
+    headers.set('Pragma', 'no-cache');
   }
   return new Response(response.body, {
     status: response.status,
@@ -29,13 +37,72 @@ function isAdminApiPath(pathname: string): boolean {
   return pathname === '/api/admin' || pathname.startsWith('/api/admin/');
 }
 
+function isStateChangingMethod(method: string): boolean {
+  return ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method.toUpperCase());
+}
+
+function isOriginAllowed(request: Request, configuredAppUrl?: string): boolean {
+  const origin = request.headers.get('origin');
+  const referer = request.headers.get('referer');
+  const requestOrigin = new URL(request.url).origin;
+  const allowed = new Set<string>([requestOrigin]);
+  if (configuredAppUrl) {
+    try {
+      allowed.add(new URL(configuredAppUrl).origin);
+    } catch {
+      // ignore invalid configured URL
+    }
+  }
+
+  if (origin) {
+    return allowed.has(origin);
+  }
+  if (referer) {
+    try {
+      return allowed.has(new URL(referer).origin);
+    } catch {
+      return false;
+    }
+  }
+  // Reject state-changing browser API requests with neither Origin nor Referer
+  return false;
+}
+
 export const onRequest = defineMiddleware(async (context, next) => {
-  // shortcut: Better Auth Google SSO session resolution will populate user/isAdmin in auth slice
-  context.locals.user = context.locals.user ?? null;
-  context.locals.isAdmin = Boolean(context.locals.user?.role === 'admin' && context.locals.user.emailVerified);
-
   const { pathname } = context.url;
+  const env = context.locals.runtime?.env;
+  const isSensitive = isAdminPath(pathname) || pathname.startsWith('/api/');
 
+  // CSRF / Origin guard on state-changing API mutations (excluding Better Auth & Payhook webhook)
+  if (
+    pathname.startsWith('/api/') &&
+    !pathname.startsWith('/api/auth/') &&
+    pathname !== '/api/webhooks/payhook' &&
+    isStateChangingMethod(context.request.method)
+  ) {
+    if (!isOriginAllowed(context.request, env?.APP_URL)) {
+      return applySecurityHeaders(
+        Response.json(
+          { error: { code: 'CSRF_BLOCKED', message: 'Origin permintaan tidak diizinkan.' } },
+          { status: 403 },
+        ),
+        context.url,
+        true,
+      );
+    }
+  }
+
+  // Resolve real Better Auth session from signed HttpOnly cookie
+  if (!pathname.startsWith('/api/auth/') && pathname !== '/api/webhooks/payhook') {
+    const resolved = await resolveSession(context.request, env);
+    context.locals.user = resolved.user;
+    context.locals.isAdmin = resolved.isAdmin;
+  } else {
+    context.locals.user = null;
+    context.locals.isAdmin = false;
+  }
+
+  // Lapis 1: Zero-trust Admin API Guard
   if (isAdminApiPath(pathname)) {
     if (!context.locals.user) {
       return applySecurityHeaders(
@@ -43,6 +110,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
           { error: { code: 'UNAUTHORIZED', message: 'Silakan masuk terlebih dahulu.' } },
           { status: 401 },
         ),
+        context.url,
+        true,
       );
     }
     if (!context.locals.isAdmin) {
@@ -51,21 +120,34 @@ export const onRequest = defineMiddleware(async (context, next) => {
           { error: { code: 'FORBIDDEN', message: 'Akses ditolak. Khusus admin.' } },
           { status: 403 },
         ),
+        context.url,
+        true,
       );
     }
   }
 
+  // Lapis 1: Zero-trust Admin UI Guard (no preview bypass in production!)
   if (isAdminPath(pathname)) {
-    if (!context.locals.user || !context.locals.isAdmin) {
+    if (!context.locals.user) {
+      const nextParam = encodeURIComponent(pathname);
       return applySecurityHeaders(
-        new Response('Akses ditolak. Halaman ini khusus admin.', {
+        context.redirect(`/login?next=${nextParam}`, 302),
+        context.url,
+        true,
+      );
+    }
+    if (!context.locals.isAdmin) {
+      return applySecurityHeaders(
+        new Response('403 — Akses ditolak. Halaman ini khusus admin terdaftar.', {
           status: 403,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' },
         }),
+        context.url,
+        true,
       );
     }
   }
 
   const response = await next();
-  return applySecurityHeaders(response);
+  return applySecurityHeaders(response, context.url, isSensitive);
 });

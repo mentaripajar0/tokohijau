@@ -1,0 +1,32 @@
+---
+import StoreLayout from '../layouts/StoreLayout.astro';
+import { getPublicStoreConfig } from '../server/settings';
+
+const config = await getPublicStoreConfig(Astro.locals.runtime?.env);
+---
+
+<StoreLayout title={`Syarat & Ketentuan — ${config.storeName}`}>
+  <div class="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+    <a href="/" class="btn btn-ghost btn-xs mb-6">← Kembali ke {config.storeName}</a>
+    <article class="rounded-box border border-base-300 bg-base-100 p-6 sm:p-8 space-y-4 text-sm leading-relaxed">
+      <h1 class="text-2xl font-bold tracking-tight">Syarat &amp; Ketentuan</h1>
+      <p class="text-xs text-base-content/60">Berlaku untuk {config.storeName}</p>
+
+      <h2 class="text-base font-bold pt-2">1. Transaksi &amp; Pembayaran QRIS</h2>
+      <p>
+        Setiap pesanan berlaku selama 15 menit sejak kode QRIS dibuat. Pembeli wajib mentransfer sesuai nominal tepat termasuk kode unik agar verifikasi otomatis dapat berjalan.
+      </p>
+
+      <h2 class="text-base font-bold pt-2">2. Pengiriman Produk Digital</h2>
+      <p>
+        Produk digital (kode lisensi, voucher, atau tautan file) akan otomatis tersedia pada halaman <strong>Pesanan Saya</strong> segera setelah pembayaran terkonfirmasi lunas.
+      </p>
+
+      <h2 class="text-base font-bold pt-2">3. Kebijakan Pengembalian</h2>
+      <p>
+        Karena sifat produk digital yang langsung terkirim setelah pembayaran terverifikasi, pesanan yang sudah lunas dan terkirim tidak dapat dibatalkan, kecuali jika terdapat kendala teknis pada kode/file yang diverifikasi oleh tim bantuan kami di{' '}
+        <span class="font-semibold">{config.supportEmail}</span>.
+      </p>
+    </article>
+  </div>
+</StoreLayout>
