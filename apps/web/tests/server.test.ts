@@ -222,6 +222,19 @@ describe('DANA Bisnis EMVCo Dynamic QRIS & Payhook Parser', () => {
     expect(await verifyPayhookSignature(body, headers, secret)).toBe(true);
     expect(validateWebhookTimestamp(String(now), now + 60)).toBe(true);
     expect(validateWebhookTimestamp(String(now - 600), now)).toBe(false);
+
+    // Structured PayHook header format `t=<ts>,v1=<hex>`
+    const structuredHeaders = new Headers({
+      'X-Payhook-Signature': `t=${now},v1=${sig}`,
+    });
+    expect(await verifyPayhookSignature(body, structuredHeaders, secret)).toBe(true);
+
+    // Outgoing event must be flagged so it never marks buyer orders paid
+    const outgoing = await parsePayhookPayload(
+      JSON.stringify({ event_type: 'payment.outgoing', amount: 50321 }),
+    );
+    expect(outgoing.eventType).toBe('payment.outgoing');
+    expect(outgoing.isOutgoing).toBe(true);
   });
 });
 

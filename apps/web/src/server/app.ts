@@ -21,6 +21,7 @@ import {
   releaseExpiredOrders,
 } from './orders';
 import {
+  extractWebhookTimestamp,
   parsePayhookPayload,
   validateWebhookTimestamp,
   verifyPayhookSignature,
@@ -157,8 +158,7 @@ export function createApiApp() {
     const now = Math.floor(Date.now() / 1000);
     const parsed = await parsePayhookPayload(rawBody);
 
-    const tsHeader =
-      c.req.header('x-payhook-timestamp') ?? c.req.header('x-timestamp') ?? null;
+    const tsHeader = extractWebhookTimestamp(c.req.raw.headers);
     const tsValid = validateWebhookTimestamp(tsHeader, now);
     const sigValid =
       Boolean(secret) && tsValid && (await verifyPayhookSignature(rawBody, c.req.raw.headers, secret));
@@ -191,6 +191,27 @@ export function createApiApp() {
       .limit(1);
     if (existingLog.length > 0) {
       return c.json({ ok: true, duplicate: true, eventId: parsed.eventId });
+    }
+
+    const isTestEvent = parsed.eventType.toLowerCase().includes('test');
+    if (parsed.isOutgoing || isTestEvent) {
+      const skipNote = parsed.isOutgoing
+        ? 'Event uang keluar (payment.outgoing) diabaikan demi keamanan.'
+        : 'Webhook uji diterima & signature HMAC-SHA256 valid.';
+      await db.insert(webhookLogs).values({
+        id: crypto.randomUUID(),
+        eventId: parsed.eventId,
+        eventType: parsed.eventType,
+        invoiceCode: parsed.invoiceCode,
+        amount: parsed.amount,
+        signatureValid: true,
+        httpStatus: 200,
+        processingMs: Date.now() - started,
+        rawPayload: parsed.rawSummary,
+        note: skipNote,
+        createdAt: now,
+      });
+      return c.json({ ok: true, matched: false, note: skipNote });
     }
 
     await releaseExpiredOrders(env);

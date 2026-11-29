@@ -6,6 +6,7 @@ export interface ParsedPayhookEvent {
   invoiceCode: string | null;
   amount: number | null;
   provider: string;
+  isOutgoing: boolean;
   rawSummary: string;
 }
 
@@ -43,6 +44,29 @@ export function extractInvoiceCode(text: string): string | null {
   return match ? match[1].toUpperCase() : null;
 }
 
+function parseStructuredSignature(sigHeader: string): { timestamp?: string; signature?: string } {
+  if (!sigHeader.includes('=')) return {};
+  const parts = sigHeader.split(',').map((p) => p.trim());
+  const out: { timestamp?: string; signature?: string } = {};
+  for (const part of parts) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim().toLowerCase();
+    const v = part.slice(idx + 1).trim();
+    if (k === 't' || k === 'ts' || k === 'timestamp') out.timestamp = v;
+    if (k === 'v1' || k === 'sig' || k === 'sha256') out.signature = v;
+  }
+  return out;
+}
+
+export function extractWebhookTimestamp(headers: Headers): string | null {
+  const direct = headers.get('x-payhook-timestamp') ?? headers.get('x-timestamp');
+  if (direct) return direct;
+  const sig = headers.get('x-payhook-signature') ?? headers.get('x-signature') ?? '';
+  const parsed = parseStructuredSignature(sig);
+  return parsed.timestamp ?? null;
+}
+
 export function validateWebhookTimestamp(headerVal: string | null, nowSeconds: number): boolean {
   if (!headerVal) return true; // Optional header; if provided, strictly enforce window
   const numeric = Number.parseInt(headerVal.trim(), 10);
@@ -66,11 +90,25 @@ export async function verifyPayhookSignature(
 
   if (!sig) return false;
 
-  // Support signing raw body directly OR `${timestamp}.${rawBody}`
+  // 1. Support structured Stripe/PayHook style `t=<ts>,v1=<hex>`
+  const structured = parseStructuredSignature(sig);
+  if (structured.signature) {
+    if (
+      structured.timestamp &&
+      (await verifyHmacSha256(`${structured.timestamp}.${rawBody}`, structured.signature, secret))
+    ) {
+      return true;
+    }
+    if (await verifyHmacSha256(rawBody, structured.signature, secret)) {
+      return true;
+    }
+  }
+
+  // 2. Support `sha256=<hex>` or raw `<hex>` signing raw body or `${timestamp}.${rawBody}`
   if (await verifyHmacSha256(rawBody, sig, secret)) {
     return true;
   }
-  const ts = headers.get('x-payhook-timestamp') ?? headers.get('x-timestamp');
+  const ts = extractWebhookTimestamp(headers);
   if (ts && (await verifyHmacSha256(`${ts}.${rawBody}`, sig, secret))) {
     return true;
   }
@@ -93,6 +131,7 @@ export async function parsePayhookPayload(rawBody: string): Promise<ParsedPayhoo
       invoiceCode: extractInvoiceCode(rawBody),
       amount: parseAmountFromText(rawBody),
       provider: 'dana_bisnis',
+      isOutgoing: false,
       rawSummary: rawBody.slice(0, 1500),
     };
   }
@@ -112,16 +151,31 @@ export async function parsePayhookPayload(rawBody: string): Promise<ParsedPayhoo
         '',
     ).trim() || hashId;
 
-  const eventType = String(parsed.event ?? parsed.type ?? 'payment.paid').trim();
+  const eventType = String(
+    parsed.event_type ?? parsed.event ?? parsed.type ?? 'payment.paid',
+  ).trim();
+
+  const lowerEvent = eventType.toLowerCase();
+  const direction = String(parsed.direction ?? dataObj.direction ?? '').toLowerCase();
+  const isOutgoing =
+    lowerEvent.includes('outgoing') ||
+    lowerEvent.includes('expense') ||
+    direction === 'outgoing' ||
+    direction === 'out' ||
+    direction === 'debit';
 
   const textBundle = [
     parsed.title,
     parsed.text,
     parsed.message,
     parsed.body,
+    parsed.raw_text,
+    parsed.notification,
+    dataObj.title,
     dataObj.text,
     dataObj.message,
     dataObj.description,
+    dataObj.raw_text,
   ]
     .filter((v): v is string => typeof v === 'string' && v.length > 0)
     .join(' ');
@@ -138,7 +192,8 @@ export async function parsePayhookPayload(rawBody: string): Promise<ParsedPayhoo
       ? rawInvoice.trim().toUpperCase()
       : extractInvoiceCode(textBundle);
 
-  const rawAmount = parsed.amount ?? parsed.nominal ?? dataObj.amount ?? dataObj.nominal;
+  const rawAmount =
+    parsed.amount ?? parsed.nominal ?? dataObj.amount ?? dataObj.nominal ?? dataObj.value;
   let amount: number | null = null;
   if (typeof rawAmount === 'number' && Number.isFinite(rawAmount) && rawAmount > 0) {
     amount = Math.round(rawAmount);
@@ -156,7 +211,9 @@ export async function parsePayhookPayload(rawBody: string): Promise<ParsedPayhoo
     amount = parseAmountFromText(textBundle);
   }
 
-  const provider = String(parsed.app ?? parsed.provider ?? dataObj.app ?? 'dana_bisnis');
+  const provider = String(
+    parsed.app ?? parsed.source_app ?? parsed.provider ?? dataObj.app ?? 'dana_bisnis',
+  );
 
   return {
     eventId: eventIdCandidate.slice(0, 128),
@@ -164,6 +221,7 @@ export async function parsePayhookPayload(rawBody: string): Promise<ParsedPayhoo
     invoiceCode,
     amount,
     provider: provider.slice(0, 64),
+    isOutgoing,
     rawSummary: rawBody.slice(0, 2000),
   };
 }
