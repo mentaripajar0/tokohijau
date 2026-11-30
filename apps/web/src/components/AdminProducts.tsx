@@ -348,8 +348,24 @@ export default function AdminProducts() {
         }
         size="lg"
         closeLabel="Tutup form produk"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setFormOpen(false)} className="btn btn-ghost btn-sm">
+              Batal
+            </button>
+            <button
+              type="submit"
+              form="admin-product-form"
+              disabled={saving}
+              className="btn btn-primary btn-sm gap-1.5"
+            >
+              <IconDeviceFloppy size={16} stroke={1.75} aria-hidden="true" />
+              <span>{saving ? 'Menyimpan...' : 'Simpan Produk'}</span>
+            </button>
+          </div>
+        }
       >
-        <form onSubmit={handleSaveProduct} className="space-y-3">
+        <form id="admin-product-form" onSubmit={handleSaveProduct} className="space-y-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="form-control">
               <span className="label-text text-xs font-semibold">Nama Produk</span>
@@ -466,16 +482,6 @@ export default function AdminProducts() {
             />
             <span className="text-xs font-medium">Tampilkan di Katalog Storefront</span>
           </label>
-
-          <div className="flex justify-end gap-2 pt-3">
-            <button type="button" onClick={() => setFormOpen(false)} className="btn btn-ghost btn-sm">
-              Batal
-            </button>
-            <button type="submit" disabled={saving} className="btn btn-primary btn-sm gap-1.5">
-              <IconDeviceFloppy size={16} stroke={1.75} aria-hidden="true" />
-              <span>{saving ? 'Menyimpan...' : 'Simpan Produk'}</span>
-            </button>
-          </div>
         </form>
       </BottomSheetModal>
 
@@ -492,15 +498,7 @@ export default function AdminProducts() {
         }
         size="lg"
         closeLabel="Tutup tambah stok"
-      >
-        <div className="space-y-4">
-          <textarea
-            rows={6}
-            value={stockLines}
-            onChange={(e) => setStockLines(e.target.value)}
-            placeholder={'KODE-001-ABCD\nKODE-002-EFGH\nemail@domain.com | password123'}
-            className="textarea w-full font-mono text-xs"
-          />
+        footer={
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setStockTarget(null)} className="btn btn-ghost btn-sm">
               Batal
@@ -515,6 +513,16 @@ export default function AdminProducts() {
               <span>{savingStock ? 'Mengenkripsi...' : 'Simpan Stok Terenkripsi'}</span>
             </button>
           </div>
+        }
+      >
+        <div className="space-y-4">
+          <textarea
+            rows={6}
+            value={stockLines}
+            onChange={(e) => setStockLines(e.target.value)}
+            placeholder={'KODE-001-ABCD\nKODE-002-EFGH\nemail@domain.com | password123'}
+            className="textarea w-full font-mono text-xs"
+          />
         </div>
       </BottomSheetModal>
     </div>

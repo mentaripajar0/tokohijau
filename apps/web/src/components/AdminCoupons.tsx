@@ -207,8 +207,19 @@ export default function AdminCoupons() {
         }
         size="md"
         closeLabel="Tutup form kupon"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setFormOpen(false)} className="btn btn-ghost btn-sm">
+              Batal
+            </button>
+            <button type="submit" form="admin-coupon-form" className="btn btn-primary btn-sm gap-1.5">
+              <IconDeviceFloppy size={16} stroke={1.75} aria-hidden="true" />
+              <span>Simpan Kupon</span>
+            </button>
+          </div>
+        }
       >
-        <form onSubmit={handleCreate} className="space-y-3">
+        <form id="admin-coupon-form" onSubmit={handleCreate} className="space-y-3">
           <label className="form-control block">
             <span className="label-text text-xs font-semibold">Kode Kupon</span>
             <input
@@ -283,16 +294,6 @@ export default function AdminCoupons() {
               />
             </label>
           )}
-
-          <div className="flex justify-end gap-2 pt-3">
-            <button type="button" onClick={() => setFormOpen(false)} className="btn btn-ghost btn-sm">
-              Batal
-            </button>
-            <button type="submit" className="btn btn-primary btn-sm gap-1.5">
-              <IconDeviceFloppy size={16} stroke={1.75} aria-hidden="true" />
-              <span>Simpan Kupon</span>
-            </button>
-          </div>
         </form>
       </BottomSheetModal>
     </div>

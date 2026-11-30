@@ -95,7 +95,7 @@ body {
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: none;
   }
 }
 
@@ -106,7 +106,7 @@ body {
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: none;
   }
 }
 
@@ -117,7 +117,7 @@ body {
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: none;
   }
 }
 
@@ -137,7 +137,7 @@ body {
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: none;
   }
 }
 
@@ -149,7 +149,7 @@ body {
     transform: scale(1.22);
   }
   100% {
-    transform: scale(1);
+    transform: none;
   }
 }
 
@@ -160,7 +160,7 @@ body {
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: none;
   }
 }
 
@@ -171,7 +171,7 @@ body {
   }
   to {
     opacity: 1;
-    transform: rotate(0deg) scale(1);
+    transform: none;
   }
 }
 
@@ -197,11 +197,26 @@ body {
   }
 }
 
+.th-modal-dialog {
+  top: var(--th-modal-top, 0px) !important;
+  bottom: auto !important;
+  height: var(--th-modal-vh, 100dvh) !important;
+  max-height: var(--th-modal-vh, 100dvh) !important;
+}
+
+.th-modal-dialog > .modal-box.th-sheet-interactive,
 .th-sheet-interactive,
 .modal.modal-open .modal-box.th-sheet-interactive {
   animation: none !important;
   translate: none !important;
   scale: none !important;
+  height: auto;
+  max-height: min(92dvh, calc(var(--th-modal-vh, 100dvh) * 0.92)) !important;
+}
+
+.th-sheet-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
   touch-action: pan-y;
 }
 
@@ -209,6 +224,11 @@ body {
   .th-sheet-box {
     animation-name: th-modal-pop;
     animation-duration: 210ms;
+  }
+
+  .th-modal-dialog > .modal-box.th-sheet-interactive,
+  .modal.modal-open .modal-box.th-sheet-interactive {
+    max-height: min(88dvh, calc(var(--th-modal-vh, 100dvh) * 0.88)) !important;
   }
 }
 

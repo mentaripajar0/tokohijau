@@ -1,5 +1,6 @@
 import { IconX } from '@tabler/icons-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -9,6 +10,7 @@ interface BottomSheetModalProps {
   title: string;
   subtitle?: string;
   icon?: ReactNode;
+  footer?: ReactNode;
   size?: ModalSize;
   closeLabel?: string;
   children: ReactNode;
@@ -24,13 +26,34 @@ const SIZE_CLASSES: Record<ModalSize, string> = {
 const FLICK_MIN_DISTANCE_PX = 28;
 const FLICK_MIN_VELOCITY = 0.42; // px per ms
 
-function hasScrolledParent(target: EventTarget | null, boundary: HTMLElement | null): boolean {
-  let node = target instanceof HTMLElement ? target : null;
-  while (node && node !== boundary) {
-    if (node.scrollTop > 0) return true;
-    node = node.parentElement;
+let activeModalLocks = 0;
+let savedHtmlOverflow = '';
+let savedBodyOverflow = '';
+let savedBodyOverscroll = '';
+
+function acquireScrollLock(): () => void {
+  if (typeof document === 'undefined') return () => {};
+  if (activeModalLocks === 0) {
+    savedHtmlOverflow = document.documentElement.style.overflow;
+    savedBodyOverflow = document.body.style.overflow;
+    savedBodyOverscroll = document.body.style.overscrollBehaviorY;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    document.body.style.overscrollBehaviorY = 'none';
   }
-  return boundary ? boundary.scrollTop > 0 : false;
+  activeModalLocks += 1;
+
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    activeModalLocks = Math.max(0, activeModalLocks - 1);
+    if (activeModalLocks === 0) {
+      document.documentElement.style.overflow = savedHtmlOverflow;
+      document.body.style.overflow = savedBodyOverflow;
+      document.body.style.overscrollBehaviorY = savedBodyOverscroll;
+    }
+  };
 }
 
 function rubberBandUp(absDy: number): number {
@@ -43,11 +66,14 @@ export default function BottomSheetModal({
   title,
   subtitle,
   icon,
+  footer,
   size = 'md',
   closeLabel = 'Tutup',
   children,
 }: BottomSheetModalProps) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
+  const dragZoneRef = useRef<HTMLDivElement | null>(null);
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const handleBarRef = useRef<HTMLSpanElement | null>(null);
   const closingRef = useRef(false);
@@ -101,15 +127,33 @@ export default function BottomSheetModal({
     }
   }, []);
 
-  // Entry transition + Escape key + body overscroll lock
+  // Entry transition + Escape key + scroll lock + visualViewport height sync (mobile keyboard safe)
   useEffect(() => {
     if (!mounted || !open) return;
+    const dialog = dialogRef.current;
     const box = boxRef.current;
     const backdrop = backdropRef.current;
     const isDesktop = window.innerWidth >= 640;
 
-    const prevOverscroll = document.body.style.overscrollBehaviorY;
-    document.body.style.overscrollBehaviorY = 'none';
+    const releaseScrollLock = acquireScrollLock();
+
+    const syncViewport = () => {
+      if (!dialog) return;
+      const vv = window.visualViewport;
+      if (vv && vv.height >= 240) {
+        dialog.style.setProperty('--th-modal-vh', `${Math.round(vv.height)}px`);
+        dialog.style.setProperty('--th-modal-top', `${Math.max(0, Math.round(vv.offsetTop))}px`);
+      } else {
+        dialog.style.removeProperty('--th-modal-vh');
+        dialog.style.removeProperty('--th-modal-top');
+      }
+    };
+
+    syncViewport();
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', syncViewport);
+    vv?.addEventListener('scroll', syncViewport);
+    window.addEventListener('resize', syncViewport);
 
     if (box && backdrop) {
       box.style.transition = 'none';
@@ -139,21 +183,24 @@ export default function BottomSheetModal({
     window.addEventListener('keydown', onKey);
 
     return () => {
-      document.body.style.overscrollBehaviorY = prevOverscroll;
+      releaseScrollLock();
+      vv?.removeEventListener('resize', syncViewport);
+      vv?.removeEventListener('scroll', syncViewport);
+      window.removeEventListener('resize', syncViewport);
       window.removeEventListener('keydown', onKey);
     };
   }, [mounted, open, animateClose]);
 
-  // Direct non-passive GPU touch & pointer tracking for 60-120fps 1:1 realtime drag
+  // Drag-to-close scoped strictly to the header/handle drag zone so form/body scrolling never conflicts
   useEffect(() => {
     if (!mounted || !open) return;
     const box = boxRef.current;
-    if (!box) return;
+    const dragZone = dragZoneRef.current;
+    if (!box || !dragZone) return;
 
     let active = false;
     let dragging = false;
     let lockedHorizontal = false;
-    let startedOnHandle = false;
     let startX = 0;
     let startY = 0;
     let currentDy = 0;
@@ -197,12 +244,8 @@ export default function BottomSheetModal({
     const beginDrag = (clientX: number, clientY: number, target: EventTarget | null) => {
       if (closingRef.current) return;
       const el = target instanceof HTMLElement ? target : null;
-      startedOnHandle = Boolean(el?.closest('[data-sheet-drag-zone]'));
+      if (el?.closest('button, a, input, select, textarea')) return;
 
-      if (!startedOnHandle && hasScrolledParent(target, box)) {
-        active = false;
-        return;
-      }
       active = true;
       dragging = false;
       lockedHorizontal = false;
@@ -226,10 +269,6 @@ export default function BottomSheetModal({
           return;
         }
         if (Math.abs(dy) < 5) return;
-        if (dy < 0 && !startedOnHandle) {
-          active = false;
-          return;
-        }
         dragging = true;
         setHandleActive(true);
       }
@@ -286,8 +325,6 @@ export default function BottomSheetModal({
 
     const onPointerDown = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
-      const target = e.target as HTMLElement | null;
-      if (!target?.closest('[data-sheet-drag-zone]') || target.closest('button')) return;
       beginDrag(e.clientX, e.clientY, e.target);
     };
     const onPointerMove = (e: PointerEvent) => {
@@ -299,37 +336,42 @@ export default function BottomSheetModal({
       endDrag();
     };
 
-    box.addEventListener('touchstart', onTouchStart, { passive: true });
-    box.addEventListener('touchmove', onTouchMove, { passive: false });
-    box.addEventListener('touchend', onTouchEnd, { passive: true });
-    box.addEventListener('touchcancel', onTouchEnd, { passive: true });
-    box.addEventListener('pointerdown', onPointerDown);
+    dragZone.addEventListener('touchstart', onTouchStart, { passive: true });
+    dragZone.addEventListener('touchmove', onTouchMove, { passive: false });
+    dragZone.addEventListener('touchend', onTouchEnd, { passive: true });
+    dragZone.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    dragZone.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
 
     return () => {
-      box.removeEventListener('touchstart', onTouchStart);
-      box.removeEventListener('touchmove', onTouchMove);
-      box.removeEventListener('touchend', onTouchEnd);
-      box.removeEventListener('touchcancel', onTouchEnd);
-      box.removeEventListener('pointerdown', onPointerDown);
+      dragZone.removeEventListener('touchstart', onTouchStart);
+      dragZone.removeEventListener('touchmove', onTouchMove);
+      dragZone.removeEventListener('touchend', onTouchEnd);
+      dragZone.removeEventListener('touchcancel', onTouchEnd);
+      dragZone.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
     };
   }, [mounted, open, animateClose]);
 
-  if (!mounted) return null;
+  if (!mounted || typeof document === 'undefined') return null;
 
-  return (
-    <dialog open className="modal modal-open modal-bottom sm:modal-middle">
+  return createPortal(
+    <dialog
+      ref={dialogRef}
+      open
+      className="th-modal-dialog modal modal-open modal-bottom sm:modal-middle"
+    >
       <div
         ref={boxRef}
-        className={`th-sheet-interactive modal-box flex max-h-[85dvh] w-full max-w-none flex-col overflow-hidden rounded-t-2xl rounded-b-none border-x-0 border-b-0 border-t border-base-300 bg-base-100 p-0 shadow-xl overscroll-contain will-change-transform sm:rounded-2xl sm:border ${SIZE_CLASSES[size]}`}
+        className={`th-sheet-interactive modal-box flex w-full max-w-none flex-col overflow-hidden rounded-t-2xl rounded-b-none border-x-0 border-b-0 border-t border-base-300 bg-base-100 p-0 shadow-xl overscroll-contain will-change-transform sm:rounded-2xl sm:border ${SIZE_CLASSES[size]}`}
       >
         {/* Unified Drag Zone + Aligned Header */}
         <div
+          ref={dragZoneRef}
           data-sheet-drag-zone
-          className="shrink-0 touch-none border-b border-base-300/70 px-5 pb-3.5 pt-2.5 sm:px-6 sm:pt-5"
+          className="shrink-0 cursor-grab touch-none select-none border-b border-base-300/70 px-5 pb-3.5 pt-2.5 active:cursor-grabbing sm:px-6 sm:pt-5"
         >
           <div className="mx-auto mb-2.5 flex justify-center sm:hidden" aria-hidden="true">
             <span
@@ -364,10 +406,21 @@ export default function BottomSheetModal({
           </div>
         </div>
 
-        {/* Scrollable Content Body with Mobile Safe Area */}
-        <div className="flex-1 overflow-y-auto px-5 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-5">
+        {/* Scrollable Content Body (min-h-0 guarantees flex overflow scrolling) */}
+        <div
+          className={`th-sheet-scroll min-h-0 flex-1 overflow-y-auto px-5 pt-4 sm:px-6 sm:py-5 ${
+            footer ? 'pb-5' : 'pb-[max(1.5rem,env(safe-area-inset-bottom))]'
+          }`}
+        >
           {children}
         </div>
+
+        {/* Optional Sticky Footer Action Bar */}
+        {footer && (
+          <div className="shrink-0 border-t border-base-300/80 bg-base-100/95 px-5 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:px-6 sm:py-4">
+            {footer}
+          </div>
+        )}
       </div>
 
       <div
@@ -375,6 +428,7 @@ export default function BottomSheetModal({
         className="modal-backdrop backdrop-blur-[2px]"
         onClick={() => animateClose()}
       />
-    </dialog>
+    </dialog>,
+    document.body
   );
 }

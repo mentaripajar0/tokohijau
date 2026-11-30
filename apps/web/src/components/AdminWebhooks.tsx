@@ -212,8 +212,19 @@ export default function AdminWebhooks() {
         }
         size="xl"
         closeLabel="Tutup payload"
+        footer={
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setSelectedPayload(null)}
+              className="btn btn-ghost btn-sm"
+            >
+              Tutup
+            </button>
+          </div>
+        }
       >
-        <pre className="max-h-80 overflow-auto rounded-box border border-base-300 bg-base-200 p-3.5 font-mono text-xs">
+        <pre className="overflow-x-auto rounded-box border border-base-300 bg-base-200 p-3.5 font-mono text-xs">
           {selectedPayload}
         </pre>
       </BottomSheetModal>

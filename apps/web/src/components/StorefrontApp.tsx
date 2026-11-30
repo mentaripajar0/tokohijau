@@ -828,6 +828,27 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
         }
         size="md"
         closeLabel="Tutup keranjang"
+        footer={
+          cart.length > 0 ? (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between text-sm font-bold">
+                <span>Subtotal</span>
+                <span className="text-primary tabular-nums">{formatRp(subtotal)}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCartOpen(false);
+                  openCheckoutFlow();
+                }}
+                className="btn btn-primary w-full gap-1.5"
+              >
+                <span>Lanjut Checkout</span>
+                <IconArrowRight size={17} stroke={1.75} aria-hidden="true" />
+              </button>
+            </div>
+          ) : undefined
+        }
       >
         {cart.length === 0 ? (
           <p className="py-10 text-center text-sm text-base-content/60">
@@ -880,23 +901,6 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                 </div>
               </div>
             ))}
-
-            <div className="flex items-center justify-between border-t border-base-300 pt-3 text-sm font-bold">
-              <span>Subtotal</span>
-              <span className="text-primary tabular-nums">{formatRp(subtotal)}</span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setCartOpen(false);
-                openCheckoutFlow();
-              }}
-              className="btn btn-primary w-full gap-1.5"
-            >
-              <span>Lanjut Checkout</span>
-              <IconArrowRight size={17} stroke={1.75} aria-hidden="true" />
-            </button>
           </div>
         )}
       </BottomSheetModal>
@@ -914,6 +918,72 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
         }
         size="lg"
         closeLabel="Tutup checkout"
+        footer={
+          checkoutStep === 'summary' ? (
+            <button
+              type="button"
+              disabled={submittingCheckout || cart.length === 0 || !config.qrisConfigured}
+              onClick={handleCreateCheckout}
+              className="btn btn-primary w-full gap-1.5"
+            >
+              <IconQrcode size={17} stroke={1.75} aria-hidden="true" />
+              <span>{submittingCheckout ? 'Membuat QRIS...' : 'Buat QRIS Pembayaran'}</span>
+            </button>
+          ) : checkoutStep === 'qris' && activeOrder && activeOrder.status !== 'expired' ? (
+            <div className="space-y-2 text-center">
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <button
+                  type="button"
+                  disabled={checkingStatus}
+                  onClick={handleManualStatusCheck}
+                  className="btn btn-primary btn-sm flex-1 gap-1.5"
+                >
+                  <IconRefresh size={15} stroke={1.75} className={checkingStatus ? 'animate-spin' : ''} aria-hidden="true" />
+                  <span>{checkingStatus ? 'Memeriksa...' : 'Cek Status Sekarang'}</span>
+                </button>
+
+                {(() => {
+                  const waitSec = Math.max(0, 30 - (nowSec - activeOrder.createdAt));
+                  return (
+                    <button
+                      type="button"
+                      disabled={notifyingAdmin || waitSec > 0}
+                      onClick={handleNotifyAdminPaid}
+                      className="btn btn-outline btn-sm flex-1 gap-1.5 border-base-300"
+                    >
+                      <IconBrandTelegram size={15} stroke={1.75} aria-hidden="true" />
+                      <span>
+                        {notifyingAdmin
+                          ? 'Mengirim...'
+                          : waitSec > 0
+                            ? `Minta Cek Admin (${waitSec}d)`
+                            : 'Sudah Bayar? Minta Cek Admin'}
+                      </span>
+                    </button>
+                  );
+                })()}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleCancelOrder(activeOrder.id)}
+                className="btn btn-ghost btn-xs gap-1 text-error"
+              >
+                <IconX size={14} stroke={1.75} aria-hidden="true" />
+                <span>Batalkan Pesanan</span>
+              </button>
+            </div>
+          ) : checkoutStep === 'done' && activeOrder ? (
+            <button
+              type="button"
+              onClick={() => setCheckoutOpen(false)}
+              className="btn btn-primary w-full gap-1.5"
+            >
+              <IconCheck size={17} stroke={1.75} aria-hidden="true" />
+              <span>Selesai</span>
+            </button>
+          ) : undefined
+        }
       >
         <ul className="steps steps-horizontal mb-4 w-full text-xs">
           <li className="step step-primary font-medium">Ringkasan</li>
@@ -1000,16 +1070,6 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             </div>
 
             {checkoutError && <div className="alert alert-error text-xs">{checkoutError}</div>}
-
-            <button
-              type="button"
-              disabled={submittingCheckout || cart.length === 0 || !config.qrisConfigured}
-              onClick={handleCreateCheckout}
-              className="btn btn-primary w-full gap-1.5"
-            >
-              <IconQrcode size={17} stroke={1.75} aria-hidden="true" />
-              <span>{submittingCheckout ? 'Membuat QRIS...' : 'Buat QRIS Pembayaran'}</span>
-            </button>
           </div>
         )}
 
@@ -1070,48 +1130,6 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                     <span>{qrisStatusMsg.text}</span>
                   </div>
                 )}
-
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <button
-                    type="button"
-                    disabled={checkingStatus}
-                    onClick={handleManualStatusCheck}
-                    className="btn btn-primary btn-sm flex-1 gap-1.5"
-                  >
-                    <IconRefresh size={15} stroke={1.75} className={checkingStatus ? 'animate-spin' : ''} aria-hidden="true" />
-                    <span>{checkingStatus ? 'Memeriksa...' : 'Cek Status Sekarang'}</span>
-                  </button>
-
-                  {(() => {
-                    const waitSec = Math.max(0, 30 - (nowSec - activeOrder.createdAt));
-                    return (
-                      <button
-                        type="button"
-                        disabled={notifyingAdmin || waitSec > 0}
-                        onClick={handleNotifyAdminPaid}
-                        className="btn btn-outline btn-sm flex-1 gap-1.5 border-base-300"
-                      >
-                        <IconBrandTelegram size={15} stroke={1.75} aria-hidden="true" />
-                        <span>
-                          {notifyingAdmin
-                            ? 'Mengirim...'
-                            : waitSec > 0
-                              ? `Minta Cek Admin (${waitSec}d)`
-                              : 'Sudah Bayar? Minta Cek Admin'}
-                        </span>
-                      </button>
-                    );
-                  })()}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => handleCancelOrder(activeOrder.id)}
-                  className="btn btn-ghost btn-xs gap-1 text-error"
-                >
-                  <IconX size={14} stroke={1.75} aria-hidden="true" />
-                  <span>Batalkan Pesanan</span>
-                </button>
               </>
             )}
           </div>
@@ -1153,14 +1171,6 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                 </div>
               ))}
             </div>
-            <button
-              type="button"
-              onClick={() => setCheckoutOpen(false)}
-              className="btn btn-primary w-full gap-1.5"
-            >
-              <IconCheck size={17} stroke={1.75} aria-hidden="true" />
-              <span>Selesai</span>
-            </button>
           </div>
         )}
       </BottomSheetModal>
