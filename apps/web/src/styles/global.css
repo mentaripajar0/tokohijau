@@ -195,6 +195,9 @@ body {
     border-radius: 9999px;
     background-color: var(--color-base-300);
   }
+  .th-sheet-box.th-sheet-interactive::before {
+    display: none;
+  }
 }
 
 @media (min-width: 640px) {
