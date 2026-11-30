@@ -1049,20 +1049,18 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                   {/* Visual Media Link -> /produk/[slug] */}
                   <a
                     href={detailHref}
-                    className="relative block aspect-square overflow-hidden bg-base-200/60"
+                    className="relative block aspect-square overflow-hidden bg-base-200"
                     aria-label={`Lihat detail ${product.name}`}
                   >
                     {product.imageUrl ? (
-                      <div className="flex h-full w-full items-center justify-center p-2.5 sm:p-3.5">
-                        <img
-                          src={product.imageUrl}
-                          alt={product.name}
-                          loading="lazy"
-                          className={`h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.03] ${
-                            outOfStock ? 'opacity-60 grayscale-[35%]' : ''
-                          }`}
-                        />
-                      </div>
+                      <img
+                        src={product.imageUrl}
+                        alt={product.name}
+                        loading="lazy"
+                        className={`h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04] ${
+                          outOfStock ? 'opacity-60 grayscale-[35%]' : ''
+                        }`}
+                      />
                     ) : (
                       <div className="flex h-full w-full flex-col justify-between bg-gradient-to-br from-base-200 via-base-200/70 to-primary/10 p-3.5 sm:p-4">
                         <span className="text-[10px] font-semibold tracking-wider text-base-content/45 uppercase">

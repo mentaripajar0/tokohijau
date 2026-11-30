@@ -316,11 +316,11 @@ export default function ProductDetailView({
           <div className="space-y-4 lg:col-span-7">
             <div className="overflow-hidden rounded-2xl border border-base-300 bg-base-100 shadow-xs">
               {product.imageUrl ? (
-                <div className="flex aspect-square max-h-[440px] w-full items-center justify-center overflow-hidden bg-base-200/60 p-4 sm:p-6">
+                <div className="aspect-square max-h-[440px] w-full overflow-hidden bg-base-200">
                   <img
                     src={product.imageUrl}
                     alt={product.name}
-                    className={`h-full w-full object-contain ${
+                    className={`h-full w-full object-cover ${
                       outOfStock ? 'opacity-65 grayscale-[30%]' : ''
                     }`}
                   />
@@ -544,18 +544,16 @@ export default function ProductDetailView({
                     href={`/produk/${item.slug}`}
                     className="group th-card card overflow-hidden border border-base-300 bg-base-100 hover:border-primary/40 hover:shadow-sm"
                   >
-                    <div className="relative aspect-square w-full overflow-hidden bg-base-200/60">
+                    <div className="relative aspect-square w-full overflow-hidden bg-base-200">
                       {item.imageUrl ? (
-                        <div className="flex h-full w-full items-center justify-center p-2.5 sm:p-3.5">
-                          <img
-                            src={item.imageUrl}
-                            alt={item.name}
-                            loading="lazy"
-                            className={`h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.03] ${
-                              itemOut ? 'opacity-60 grayscale-[35%]' : ''
-                            }`}
-                          />
-                        </div>
+                        <img
+                          src={item.imageUrl}
+                          alt={item.name}
+                          loading="lazy"
+                          className={`h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04] ${
+                            itemOut ? 'opacity-60 grayscale-[35%]' : ''
+                          }`}
+                        />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-primary/10 via-base-200 to-base-200">
                           <span className="flex size-10 items-center justify-center rounded-xl bg-primary/15 text-xs font-extrabold text-primary sm:size-12 sm:text-sm">
