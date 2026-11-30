@@ -22,10 +22,12 @@ import {
 } from '../src/server/qris';
 import { normalizeCategoryList } from '../src/server/settings';
 import {
+  createProductSchema,
   createTicketMessageSchema,
   createTicketSchema,
   isSafeHttpsUrl,
   updateCategoriesSchema,
+  updateProductSchema,
   updateStockItemSchema,
   updateTicketStatusSchema,
 } from '../src/server/validation';
@@ -539,6 +541,23 @@ describe('Telegram Bot Webhook Security', () => {
     expect(adminBody.ok).toBe(true);
     expect(adminBody.unreadCount).toBe(0);
     expect(adminBody.pendingOrderCount).toBe(0);
+  });
+
+  it('validates manual vs real sold count toggle fields on product schemas', () => {
+    const def = createProductSchema.parse({ name: 'Voucher Pro', price: 25000 });
+    expect(def.useManualSoldCount).toBe(false);
+    expect(def.manualSoldCount).toBe(0);
+
+    const manual = updateProductSchema.parse({
+      useManualSoldCount: true,
+      manualSoldCount: 125,
+    });
+    expect(manual.useManualSoldCount).toBe(true);
+    expect(manual.manualSoldCount).toBe(125);
+
+    expect(
+      updateProductSchema.safeParse({ useManualSoldCount: true, manualSoldCount: -5 }).success,
+    ).toBe(false);
   });
 });
 

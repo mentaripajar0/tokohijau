@@ -81,6 +81,8 @@ export const products = sqliteTable(
     imageUrl: text('image_url'),
     deliveryType: text('delivery_type').notNull().default('unique_stock'), // 'unique_stock' | 'reusable_link'
     reusableContentEncrypted: text('reusable_content_encrypted'),
+    useManualSoldCount: integer('use_manual_sold_count', { mode: 'boolean' }).notNull().default(false),
+    manualSoldCount: integer('manual_sold_count').notNull().default(0),
     isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),

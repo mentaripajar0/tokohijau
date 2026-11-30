@@ -47,6 +47,8 @@ export const createProductSchema = z.object({
     .refine((v) => isSafeHttpsUrl(v), 'URL gambar harus menggunakan https://'),
   deliveryType: z.enum(['unique_stock', 'reusable_link']).default('unique_stock'),
   reusableContent: z.string().trim().max(4000).optional(),
+  useManualSoldCount: z.boolean().default(false),
+  manualSoldCount: z.number().int().min(0, 'Jumlah terjual minimal 0').max(10_000_000).default(0),
   isActive: z.boolean().default(true),
 });
 

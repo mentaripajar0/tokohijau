@@ -329,6 +329,9 @@ export default function ProductDetailView({
                   Stok {product.availableStock}
                 </span>
               )}
+              <span className="badge badge-ghost badge-sm tabular-nums">
+                {product.soldCount.toLocaleString('id-ID')} terjual
+              </span>
             </div>
 
             <h1 className="mt-3 text-xl font-extrabold tracking-tight sm:text-2xl">
@@ -491,9 +494,12 @@ export default function ProductDetailView({
                       </span>
                     </div>
                     <div className="card-body gap-1.5 p-3 sm:p-4">
-                      <span className="text-[11px] font-medium text-base-content/55">
-                        {item.category}
-                      </span>
+                      <div className="flex items-center justify-between gap-2 text-[10.5px] text-base-content/55 sm:text-[11px]">
+                        <span className="truncate font-medium">{item.category}</span>
+                        <span className="shrink-0 tabular-nums">
+                          {item.soldCount.toLocaleString('id-ID')} terjual
+                        </span>
+                      </div>
                       <h3 className="line-clamp-2 text-xs font-bold leading-snug group-hover:text-primary sm:text-sm">
                         {item.name}
                       </h3>

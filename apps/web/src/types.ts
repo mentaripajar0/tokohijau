@@ -39,6 +39,7 @@ export interface PublicProduct {
   imageUrl: string | null;
   deliveryType: DeliveryType;
   availableStock: number; // -1 for unlimited reusable_link
+  soldCount: number;
   isActive: boolean;
 }
 

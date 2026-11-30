@@ -127,16 +127,28 @@ export function createApiApp() {
       .where(eq(products.isActive, true))
       .orderBy(desc(products.createdAt));
 
-    const stockCounts = await db
-      .select({
-        productId: productStocks.productId,
-        count: sql<number>`count(*)`,
-      })
-      .from(productStocks)
-      .where(eq(productStocks.status, 'available'))
-      .groupBy(productStocks.productId);
+    const [stockCounts, paidSales] = await Promise.all([
+      db
+        .select({
+          productId: productStocks.productId,
+          count: sql<number>`count(*)`,
+        })
+        .from(productStocks)
+        .where(eq(productStocks.status, 'available'))
+        .groupBy(productStocks.productId),
+      db
+        .select({
+          productId: orderItems.productId,
+          sold: sql<number>`coalesce(sum(${orderItems.quantity}), 0)`,
+        })
+        .from(orderItems)
+        .innerJoin(orders, eq(orderItems.orderId, orders.id))
+        .where(eq(orders.status, 'paid'))
+        .groupBy(orderItems.productId),
+    ]);
 
     const stockMap = new Map(stockCounts.map((s) => [s.productId, Number(s.count)]));
+    const realSoldMap = new Map(paidSales.map((s) => [s.productId, Number(s.sold)]));
 
     const list: PublicProduct[] = rows.map((p) => ({
       id: p.id,
@@ -148,6 +160,7 @@ export function createApiApp() {
       imageUrl: p.imageUrl ?? null,
       deliveryType: p.deliveryType as 'unique_stock' | 'reusable_link',
       availableStock: p.deliveryType === 'reusable_link' ? -1 : (stockMap.get(p.id) ?? 0),
+      soldCount: p.useManualSoldCount ? p.manualSoldCount : (realSoldMap.get(p.id) ?? 0),
       isActive: p.isActive,
     }));
 
@@ -181,6 +194,16 @@ export function createApiApp() {
       availableStock = Number(cnt?.count ?? 0);
     }
 
+    let soldCount = p.manualSoldCount;
+    if (!p.useManualSoldCount) {
+      const [soldRow] = await db
+        .select({ sold: sql<number>`coalesce(sum(${orderItems.quantity}), 0)` })
+        .from(orderItems)
+        .innerJoin(orders, eq(orderItems.orderId, orders.id))
+        .where(and(eq(orderItems.productId, p.id), eq(orders.status, 'paid')));
+      soldCount = Number(soldRow?.sold ?? 0);
+    }
+
     const item: PublicProduct = {
       id: p.id,
       slug: p.slug,
@@ -191,6 +214,7 @@ export function createApiApp() {
       imageUrl: p.imageUrl ?? null,
       deliveryType: p.deliveryType as 'unique_stock' | 'reusable_link',
       availableStock,
+      soldCount,
       isActive: p.isActive,
     };
 
@@ -1309,14 +1333,25 @@ export function createApiApp() {
     const db = createDb(env.DB);
     const rows = await db.select().from(products).orderBy(desc(products.createdAt));
 
-    const stats = await db
-      .select({
-        productId: productStocks.productId,
-        status: productStocks.status,
-        count: sql<number>`count(*)`,
-      })
-      .from(productStocks)
-      .groupBy(productStocks.productId, productStocks.status);
+    const [stats, paidSales] = await Promise.all([
+      db
+        .select({
+          productId: productStocks.productId,
+          status: productStocks.status,
+          count: sql<number>`count(*)`,
+        })
+        .from(productStocks)
+        .groupBy(productStocks.productId, productStocks.status),
+      db
+        .select({
+          productId: orderItems.productId,
+          sold: sql<number>`coalesce(sum(${orderItems.quantity}), 0)`,
+        })
+        .from(orderItems)
+        .innerJoin(orders, eq(orderItems.orderId, orders.id))
+        .where(eq(orders.status, 'paid'))
+        .groupBy(orderItems.productId),
+    ]);
 
     const countMap = new Map<string, { available: number; reserved: number; sold: number }>();
     for (const s of stats) {
@@ -1326,24 +1361,32 @@ export function createApiApp() {
       if (s.status === 'sold') entry.sold = Number(s.count);
       countMap.set(s.productId, entry);
     }
+    const realSoldMap = new Map(paidSales.map((s) => [s.productId, Number(s.sold)]));
 
     return c.json({
       ok: true,
-      products: rows.map((p) => ({
-        id: p.id,
-        slug: p.slug,
-        name: p.name,
-        description: p.description,
-        category: p.category,
-        price: p.price,
-        imageUrl: p.imageUrl,
-        deliveryType: p.deliveryType,
-        hasReusableContent: Boolean(p.reusableContentEncrypted),
-        isActive: p.isActive,
-        stocks: countMap.get(p.id) ?? { available: 0, reserved: 0, sold: 0 },
-        createdAt: p.createdAt,
-        updatedAt: p.updatedAt,
-      })),
+      products: rows.map((p) => {
+        const realSoldCount = realSoldMap.get(p.id) ?? 0;
+        return {
+          id: p.id,
+          slug: p.slug,
+          name: p.name,
+          description: p.description,
+          category: p.category,
+          price: p.price,
+          imageUrl: p.imageUrl,
+          deliveryType: p.deliveryType,
+          hasReusableContent: Boolean(p.reusableContentEncrypted),
+          useManualSoldCount: p.useManualSoldCount,
+          manualSoldCount: p.manualSoldCount,
+          realSoldCount,
+          soldCount: p.useManualSoldCount ? p.manualSoldCount : realSoldCount,
+          isActive: p.isActive,
+          stocks: countMap.get(p.id) ?? { available: 0, reserved: 0, sold: 0 },
+          createdAt: p.createdAt,
+          updatedAt: p.updatedAt,
+        };
+      }),
     });
   });
 
@@ -1384,6 +1427,8 @@ export function createApiApp() {
       imageUrl: parsed.data.imageUrl || null,
       deliveryType: parsed.data.deliveryType,
       reusableContentEncrypted: encryptedReusable,
+      useManualSoldCount: parsed.data.useManualSoldCount,
+      manualSoldCount: parsed.data.manualSoldCount,
       isActive: parsed.data.isActive,
       createdAt: now,
       updatedAt: now,
@@ -1428,6 +1473,12 @@ export function createApiApp() {
     if (parsed.data.price !== undefined) updates.price = parsed.data.price;
     if (parsed.data.imageUrl !== undefined) updates.imageUrl = parsed.data.imageUrl || null;
     if (parsed.data.deliveryType !== undefined) updates.deliveryType = parsed.data.deliveryType;
+    if (parsed.data.useManualSoldCount !== undefined) {
+      updates.useManualSoldCount = parsed.data.useManualSoldCount;
+    }
+    if (parsed.data.manualSoldCount !== undefined) {
+      updates.manualSoldCount = parsed.data.manualSoldCount;
+    }
     if (parsed.data.isActive !== undefined) updates.isActive = parsed.data.isActive;
     if (parsed.data.reusableContent !== undefined && parsed.data.reusableContent.length > 0) {
       updates.reusableContentEncrypted = await encryptSecret(

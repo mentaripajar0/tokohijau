@@ -4,7 +4,7 @@ import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import ProductDetailView from '../../components/ProductDetailView';
 import StoreLayout from '../../layouts/StoreLayout.astro';
 import { createDb } from '../../db';
-import { products, productStocks } from '../../db/schema';
+import { orderItems, orders, products, productStocks } from '../../db/schema';
 import { releaseExpiredOrders } from '../../server/orders';
 import { getPublicStoreConfig } from '../../server/settings';
 import type { PublicProduct } from '../../types';
@@ -27,15 +27,27 @@ if (env?.DB && slug) {
 
   const row = found[0];
   if (row) {
-    const stockCounts = await db
-      .select({
-        productId: productStocks.productId,
-        count: sql<number>`count(*)`,
-      })
-      .from(productStocks)
-      .where(eq(productStocks.status, 'available'))
-      .groupBy(productStocks.productId);
+    const [stockCounts, paidSales] = await Promise.all([
+      db
+        .select({
+          productId: productStocks.productId,
+          count: sql<number>`count(*)`,
+        })
+        .from(productStocks)
+        .where(eq(productStocks.status, 'available'))
+        .groupBy(productStocks.productId),
+      db
+        .select({
+          productId: orderItems.productId,
+          sold: sql<number>`coalesce(sum(${orderItems.quantity}), 0)`,
+        })
+        .from(orderItems)
+        .innerJoin(orders, eq(orderItems.orderId, orders.id))
+        .where(eq(orders.status, 'paid'))
+        .groupBy(orderItems.productId),
+    ]);
     const stockMap = new Map(stockCounts.map((s) => [s.productId, Number(s.count)]));
+    const realSoldMap = new Map(paidSales.map((s) => [s.productId, Number(s.sold)]));
 
     product = {
       id: row.id,
@@ -47,6 +59,7 @@ if (env?.DB && slug) {
       imageUrl: row.imageUrl ?? null,
       deliveryType: row.deliveryType as 'unique_stock' | 'reusable_link',
       availableStock: row.deliveryType === 'reusable_link' ? -1 : (stockMap.get(row.id) ?? 0),
+      soldCount: row.useManualSoldCount ? row.manualSoldCount : (realSoldMap.get(row.id) ?? 0),
       isActive: row.isActive,
     };
 
@@ -69,6 +82,7 @@ if (env?.DB && slug) {
       imageUrl: p.imageUrl ?? null,
       deliveryType: p.deliveryType as 'unique_stock' | 'reusable_link',
       availableStock: p.deliveryType === 'reusable_link' ? -1 : (stockMap.get(p.id) ?? 0),
+      soldCount: p.useManualSoldCount ? p.manualSoldCount : (realSoldMap.get(p.id) ?? 0),
       isActive: p.isActive,
     }));
   }

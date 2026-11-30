@@ -27,6 +27,10 @@ interface AdminProduct {
   imageUrl: string | null;
   deliveryType: 'unique_stock' | 'reusable_link';
   hasReusableContent: boolean;
+  useManualSoldCount: boolean;
+  manualSoldCount: number;
+  realSoldCount: number;
+  soldCount: number;
   isActive: boolean;
   stocks: { available: number; reserved: number; sold: number };
 }
@@ -106,6 +110,9 @@ export default function AdminProducts() {
   const [imageUrl, setImageUrl] = useState('');
   const [deliveryType, setDeliveryType] = useState<'unique_stock' | 'reusable_link'>('unique_stock');
   const [reusableContent, setReusableContent] = useState('');
+  const [useManualSoldCount, setUseManualSoldCount] = useState(false);
+  const [manualSoldCount, setManualSoldCount] = useState('0');
+  const [editingRealSoldCount, setEditingRealSoldCount] = useState(0);
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -388,6 +395,9 @@ export default function AdminProducts() {
     setImageUrl('');
     setDeliveryType('unique_stock');
     setReusableContent('');
+    setUseManualSoldCount(false);
+    setManualSoldCount('0');
+    setEditingRealSoldCount(0);
     setIsActive(true);
     setError('');
     setFormOpen(true);
@@ -402,6 +412,9 @@ export default function AdminProducts() {
     setImageUrl(p.imageUrl ?? '');
     setDeliveryType(p.deliveryType);
     setReusableContent('');
+    setUseManualSoldCount(Boolean(p.useManualSoldCount));
+    setManualSoldCount(String(p.manualSoldCount ?? 0));
+    setEditingRealSoldCount(p.realSoldCount ?? 0);
     setIsActive(p.isActive);
     setError('');
     setFormOpen(true);
@@ -434,6 +447,8 @@ export default function AdminProducts() {
     setSaving(true);
     setError('');
     try {
+      const parsedManualSold = Number.parseInt(manualSoldCount, 10);
+      const safeManualSold = Number.isFinite(parsedManualSold) && parsedManualSold >= 0 ? parsedManualSold : 0;
       const payload = {
         name: name.trim(),
         category: category.trim() || categories[0] || 'Digital',
@@ -442,6 +457,8 @@ export default function AdminProducts() {
         imageUrl: imageUrl.trim() || null,
         deliveryType,
         reusableContent: reusableContent.trim() || undefined,
+        useManualSoldCount,
+        manualSoldCount: safeManualSold,
         isActive,
       };
       const url = editingId ? `/api/admin/products/${editingId}` : '/api/admin/products';
@@ -987,6 +1004,48 @@ export default function AdminProducts() {
             </label>
           )}
 
+          {/* Sold Count Control: Manual Override vs Real Paid Sales */}
+          <div className="space-y-2.5 rounded-xl border border-base-300 bg-base-200/35 p-3">
+            <label className="flex cursor-pointer items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold">Atur Jumlah Terjual Manual</div>
+                <div className="text-[11px] text-base-content/60">
+                  {useManualSoldCount
+                    ? 'Angka manual ditampilkan di katalog pembeli.'
+                    : `Otomatis dari transaksi lunas (${editingRealSoldCount.toLocaleString('id-ID')} terjual).`}
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={useManualSoldCount}
+                onChange={(e) => setUseManualSoldCount(e.target.checked)}
+                className="toggle toggle-primary toggle-sm shrink-0"
+              />
+            </label>
+
+            {useManualSoldCount && (
+              <label className="form-control block pt-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="label-text text-xs font-semibold">Jumlah Terjual</span>
+                  <span className="text-[11px] text-base-content/55 tabular-nums">
+                    Penjualan riil: {editingRealSoldCount.toLocaleString('id-ID')}
+                  </span>
+                </div>
+                <input
+                  type="number"
+                  min={0}
+                  max={10000000}
+                  step={1}
+                  required
+                  value={manualSoldCount}
+                  onChange={(e) => setManualSoldCount(e.target.value)}
+                  className="input input-sm mt-1 w-full tabular-nums"
+                  placeholder="0"
+                />
+              </label>
+            )}
+          </div>
+
           <label className="flex cursor-pointer items-center gap-2.5 pt-1">
             <input
               type="checkbox"
@@ -1200,22 +1259,42 @@ export default function AdminProducts() {
                     </div>
                   </div>
                   <div className="rounded-lg bg-base-100 px-3 py-2 text-center">
-                    <div className="text-[11px] text-base-content/60">Terjual</div>
-                    <div className="text-base font-extrabold tabular-nums">
-                      {stockCounts.sold}
+                    <div className="text-[11px] text-base-content/60">
+                      Terjual {detailTarget.useManualSoldCount ? '(Manual)' : ''}
                     </div>
+                    <div className="text-base font-extrabold tabular-nums">
+                      {detailTarget.soldCount.toLocaleString('id-ID')}
+                    </div>
+                    {detailTarget.useManualSoldCount && (
+                      <div className="text-[10px] text-base-content/50 tabular-nums">
+                        Riil: {detailTarget.realSoldCount.toLocaleString('id-ID')}
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (
-                <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-base-300/80 pt-3 text-xs">
-                  <span className="text-base-content/70">Status Konten Digital</span>
-                  <span
-                    className={`badge badge-xs ${
-                      detailTarget.hasReusableContent ? 'badge-success badge-soft' : 'badge-warning'
-                    }`}
-                  >
-                    {detailTarget.hasReusableContent ? 'Siap Kirim' : 'Kosong'}
-                  </span>
+                <div className="mt-3.5 space-y-2 border-t border-base-300/80 pt-3 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-base-content/70">Status Konten Digital</span>
+                    <span
+                      className={`badge badge-xs ${
+                        detailTarget.hasReusableContent ? 'badge-success badge-soft' : 'badge-warning'
+                      }`}
+                    >
+                      {detailTarget.hasReusableContent ? 'Siap Kirim' : 'Kosong'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-base-content/70">
+                      Terjual {detailTarget.useManualSoldCount ? '(Manual)' : '(Riil)'}
+                    </span>
+                    <span className="font-bold tabular-nums">
+                      {detailTarget.soldCount.toLocaleString('id-ID')}
+                      {detailTarget.useManualSoldCount
+                        ? ` (Riil: ${detailTarget.realSoldCount.toLocaleString('id-ID')})`
+                        : ''}
+                    </span>
+                  </div>
                 </div>
               )}
             </div>

@@ -102,7 +102,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState<string>('Semua');
   const [search, setSearch] = useState('');
-  const [sortBy, setSortBy] = useState<'newest' | 'price_asc' | 'price_desc'>('newest');
+  const [sortBy, setSortBy] = useState<'newest' | 'best_selling' | 'price_asc' | 'price_desc'>('newest');
   const [inStockOnly, setInStockOnly] = useState(false);
 
   const [cart, setCart] = useState<CartEntry[]>([]);
@@ -310,6 +310,9 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       const haystack = `${p.name} ${p.description} ${p.category} ${p.price}`.toLowerCase();
       return tokens.every((token) => haystack.includes(token));
     });
+    if (sortBy === 'best_selling') {
+      return [...matches].sort((a, b) => b.soldCount - a.soldCount);
+    }
     if (sortBy === 'price_asc') {
       return [...matches].sort((a, b) => a.price - b.price);
     }
@@ -829,10 +832,13 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                 <select
                   aria-label="Urutkan produk"
                   value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as 'newest' | 'price_asc' | 'price_desc')}
+                  onChange={(e) =>
+                    setSortBy(e.target.value as 'newest' | 'best_selling' | 'price_asc' | 'price_desc')
+                  }
                   className="select select-ghost select-xs h-7 min-h-0 border-0 bg-transparent pl-0 pr-6 text-xs font-medium text-base-content focus:outline-none"
                 >
                   <option value="newest">Terbaru</option>
+                  <option value="best_selling">Terlaris</option>
                   <option value="price_asc">Termurah</option>
                   <option value="price_desc">Termahal</option>
                 </select>
@@ -998,9 +1004,12 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
 
                   {/* Card Details & Actions */}
                   <div className="flex flex-1 flex-col p-3 sm:p-4">
-                    <span className="truncate text-[10.5px] font-medium text-base-content/55 sm:text-[11px]">
-                      {product.category}
-                    </span>
+                    <div className="flex items-center justify-between gap-2 text-[10.5px] text-base-content/55 sm:text-[11px]">
+                      <span className="truncate font-medium">{product.category}</span>
+                      <span className="shrink-0 tabular-nums">
+                        {product.soldCount.toLocaleString('id-ID')} terjual
+                      </span>
+                    </div>
 
                     <h2 className="mt-0.5">
                       <a
