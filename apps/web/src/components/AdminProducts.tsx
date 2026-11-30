@@ -1210,7 +1210,7 @@ export default function AdminProducts() {
                   <img
                     src={detailTarget.imageUrl}
                     alt={detailTarget.name}
-                    className="size-16 shrink-0 rounded-xl border border-base-300 object-cover"
+                    className="size-16 shrink-0 rounded-xl border border-base-300 bg-base-100 p-1 object-contain"
                   />
                 )}
                 <div className="min-w-0 flex-1 space-y-2">

@@ -982,7 +982,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                 key={i}
                 className="overflow-hidden rounded-2xl border border-base-300 bg-base-100"
               >
-                <div className="skeleton aspect-[16/10] w-full rounded-none" />
+                <div className="skeleton aspect-square w-full rounded-none" />
                 <div className="space-y-2.5 p-3.5 sm:p-4">
                   <div className="skeleton h-3 w-16" />
                   <div className="skeleton h-4 w-4/5" />
@@ -1049,18 +1049,20 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                   {/* Visual Media Link -> /produk/[slug] */}
                   <a
                     href={detailHref}
-                    className="relative block aspect-[16/10] overflow-hidden bg-base-200/70"
+                    className="relative block aspect-square overflow-hidden bg-base-200/60"
                     aria-label={`Lihat detail ${product.name}`}
                   >
                     {product.imageUrl ? (
-                      <img
-                        src={product.imageUrl}
-                        alt={product.name}
-                        loading="lazy"
-                        className={`h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04] ${
-                          outOfStock ? 'opacity-60 grayscale-[35%]' : ''
-                        }`}
-                      />
+                      <div className="flex h-full w-full items-center justify-center p-2.5 sm:p-3.5">
+                        <img
+                          src={product.imageUrl}
+                          alt={product.name}
+                          loading="lazy"
+                          className={`h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.03] ${
+                            outOfStock ? 'opacity-60 grayscale-[35%]' : ''
+                          }`}
+                        />
+                      </div>
                     ) : (
                       <div className="flex h-full w-full flex-col justify-between bg-gradient-to-br from-base-200 via-base-200/70 to-primary/10 p-3.5 sm:p-4">
                         <span className="text-[10px] font-semibold tracking-wider text-base-content/45 uppercase">
