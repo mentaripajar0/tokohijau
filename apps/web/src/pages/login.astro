@@ -1,6 +1,7 @@
 ---
 import { env } from 'cloudflare:workers';
 import { IconArrowLeft } from '@tabler/icons-react';
+import BrandLogo from '../components/BrandLogo';
 import ThemeToggle from '../components/ThemeToggle';
 import StoreLayout from '../layouts/StoreLayout.astro';
 import { isGoogleAuthConfigured } from '../server/auth';
@@ -29,9 +30,7 @@ const googleReady = isGoogleAuthConfigured(env);
     <div class="th-fade-up card w-full max-w-sm border border-base-300 bg-base-100 shadow-sm">
       <div class="card-body p-6 sm:p-7">
         <div class="flex items-center gap-2.5">
-          <span class="flex size-9 items-center justify-center rounded-lg bg-primary text-sm font-extrabold text-primary-content">
-            TH
-          </span>
+          <BrandLogo size={32} />
           <div>
             <h1 class="text-lg font-bold tracking-tight">Masuk ke TokoHijau</h1>
           </div>

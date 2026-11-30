@@ -27,6 +27,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { readStoredCart, writeStoredCart } from '../lib/cartStorage';
 import type { PublicProduct, SessionUser, StorePublicConfig } from '../types';
 import BottomSheetModal from './BottomSheetModal';
+import BrandLogo from './BrandLogo';
 import LogoutConfirmModal from './LogoutConfirmModal';
 import NotificationBell from './NotificationBell';
 import SupportChatWidget from './SupportChatWidget';
@@ -585,9 +586,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       <header className="sticky top-0 z-30 border-b border-base-300 bg-base-100/90 backdrop-blur-md">
         <div className="mx-auto flex h-15 max-w-5xl items-center justify-between gap-2 px-4 sm:px-6">
           <a href="/" className="flex items-center gap-2.5">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-xs font-extrabold text-primary-content">
-              TH
-            </span>
+            <BrandLogo size={26} />
             <span className="text-[15px] font-bold tracking-tight">{config.storeName}</span>
           </a>
 
@@ -1619,11 +1618,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
         open={loginOpen}
         onClose={() => setLoginOpen(false)}
         title={`Masuk ke ${config.storeName}`}
-        icon={
-          <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-sm font-extrabold text-primary-content">
-            TH
-          </span>
-        }
+        icon={<BrandLogo size={30} />}
         size="sm"
         closeLabel="Tutup login"
       >

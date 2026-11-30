@@ -1,4 +1,5 @@
 import type { StorePublicConfig } from '../types';
+import BrandLogo from './BrandLogo';
 
 export interface InvoiceOrderData {
   id: string;
@@ -96,15 +97,7 @@ export default function InvoiceDocument({
       {/* Top Header: Store Identity + Invoice Title & Status */}
       <div className={`flex flex-wrap items-start justify-between gap-4 border-b pb-4 ${borderCls}`}>
         <div className="flex items-start gap-3">
-          <span
-            className={`flex size-10 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold ${
-              isPrint
-                ? 'bg-emerald-600 text-white'
-                : 'bg-primary text-primary-content'
-            }`}
-          >
-            TH
-          </span>
+          <BrandLogo size={34} variant={isPrint ? 'print' : 'theme'} className="mt-0.5" />
           <div>
             <div className="text-base font-bold tracking-tight">{config.storeName}</div>
             {config.supportEmail && (

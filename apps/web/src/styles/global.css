@@ -33,6 +33,8 @@
   --border: 1px;
   --depth: 0;
   --noise: 0;
+  --th-logo-bar: #065f46;
+  --th-logo-dot: #34d399;
 }
 
 @plugin "daisyui/theme" {
@@ -67,6 +69,8 @@
   --border: 1px;
   --depth: 0;
   --noise: 0;
+  --th-logo-bar: #10b981;
+  --th-logo-dot: #a7f3d0;
 }
 
 html {

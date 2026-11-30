@@ -23,6 +23,7 @@ import { createPortal } from 'react-dom';
 import { readStoredCart } from '../lib/cartStorage';
 import type { SessionUser, StorePublicConfig } from '../types';
 import BottomSheetModal from './BottomSheetModal';
+import BrandLogo from './BrandLogo';
 import InvoiceDocument from './InvoiceDocument';
 import LogoutConfirmModal from './LogoutConfirmModal';
 import NotificationBell from './NotificationBell';
@@ -422,9 +423,7 @@ export default function BuyerOrdersPage({
       <header className="sticky top-0 z-30 border-b border-base-300 bg-base-100/90 backdrop-blur-md">
         <div className="mx-auto flex h-15 max-w-5xl items-center justify-between gap-2 px-4 sm:px-6">
           <a href="/" className="flex items-center gap-2.5">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-xs font-extrabold text-primary-content">
-              TH
-            </span>
+            <BrandLogo size={26} />
             <span className="text-[15px] font-bold tracking-tight">{initialConfig.storeName}</span>
           </a>
 
