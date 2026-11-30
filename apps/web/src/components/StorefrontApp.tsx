@@ -1,3 +1,27 @@
+import {
+  IconArrowRight,
+  IconBolt,
+  IconBrandTelegram,
+  IconCheck,
+  IconCopy,
+  IconFileText,
+  IconHelpCircle,
+  IconLogin2,
+  IconLogout,
+  IconMinus,
+  IconPlus,
+  IconQrcode,
+  IconReceipt,
+  IconRefresh,
+  IconSearch,
+  IconShieldCheck,
+  IconShieldLock,
+  IconShoppingCart,
+  IconShoppingCartPlus,
+  IconTag,
+  IconTrash,
+  IconX,
+} from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PublicProduct, SessionUser, StorePublicConfig } from '../types';
 import BottomSheetModal from './BottomSheetModal';
@@ -457,15 +481,24 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                   setOrdersOpen(true);
                   void fetchOrders();
                 }}
-                className="btn btn-ghost btn-sm text-xs font-medium"
+                aria-label="Pesanan Saya"
+                title="Pesanan Saya"
+                className="btn btn-ghost btn-sm btn-square sm:w-auto sm:gap-1.5 sm:px-3 sm:text-xs sm:font-medium"
               >
-                Pesanan
+                <IconReceipt size={18} stroke={1.75} aria-hidden="true" />
+                <span className="hidden sm:inline">Pesanan</span>
               </button>
             )}
 
             {isAdmin && (
-              <a href="/admin" className="btn btn-ghost btn-sm text-xs font-semibold text-primary">
-                Admin
+              <a
+                href="/admin"
+                aria-label="Panel Admin"
+                title="Panel Admin"
+                className="btn btn-ghost btn-sm btn-square text-primary sm:w-auto sm:gap-1.5 sm:px-3 sm:text-xs sm:font-semibold"
+              >
+                <IconShieldLock size={18} stroke={1.75} aria-hidden="true" />
+                <span className="hidden sm:inline">Admin</span>
               </a>
             )}
 
@@ -476,11 +509,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
               aria-label="Keranjang belanja"
               title="Keranjang"
             >
-              <svg className="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="8" cy="21" r="1" />
-                <circle cx="19" cy="21" r="1" />
-                <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
-              </svg>
+              <IconShoppingCart size={18} stroke={1.75} aria-hidden="true" />
               {cartCount > 0 && (
                 <span
                   key={cartCount}
@@ -496,8 +525,9 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                 <button
                   type="button"
                   tabIndex={0}
-                  className="btn btn-ghost btn-sm gap-2 px-2"
+                  className="btn btn-ghost btn-sm gap-2 px-1.5 sm:px-2"
                   aria-label="Menu akun"
+                  title={user.name}
                 >
                   <span className="flex size-7 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
                     {user.name.slice(0, 1).toUpperCase()}
@@ -519,22 +549,28 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                         void fetchOrders();
                       }}
                     >
-                      Pesanan Saya
+                      <IconReceipt size={16} stroke={1.75} aria-hidden="true" />
+                      <span>Pesanan Saya</span>
                     </button>
                   </li>
                   <li>
                     <button type="button" onClick={() => setFaqOpen(true)}>
-                      Bantuan &amp; FAQ
+                      <IconHelpCircle size={16} stroke={1.75} aria-hidden="true" />
+                      <span>Bantuan &amp; FAQ</span>
                     </button>
                   </li>
                   {isAdmin && (
                     <li>
-                      <a href="/admin">Panel Admin</a>
+                      <a href="/admin">
+                        <IconShieldLock size={16} stroke={1.75} aria-hidden="true" />
+                        <span>Panel Admin</span>
+                      </a>
                     </li>
                   )}
                   <li className="mt-1 border-t border-base-300 pt-1">
                     <button type="button" onClick={handleSignOut} className="text-error">
-                      Keluar
+                      <IconLogout size={16} stroke={1.75} aria-hidden="true" />
+                      <span>Keluar</span>
                     </button>
                   </li>
                 </ul>
@@ -543,9 +579,12 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
               <button
                 type="button"
                 onClick={() => setLoginOpen(true)}
-                className="btn btn-primary btn-sm text-xs"
+                aria-label="Masuk"
+                title="Masuk"
+                className="btn btn-primary btn-sm btn-square sm:w-auto sm:gap-1.5 sm:px-3.5 sm:text-xs"
               >
-                Masuk
+                <IconLogin2 size={17} stroke={1.75} aria-hidden="true" />
+                <span className="hidden sm:inline">Masuk</span>
               </button>
             )}
           </div>
@@ -562,10 +601,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
           </div>
 
           <label className="input input-sm flex w-full items-center gap-2 border-base-300 bg-base-100 sm:w-68">
-            <svg className="size-4 opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="11" cy="11" r="8" />
-              <path d="m21 21-4.3-4.3" />
-            </svg>
+            <IconSearch size={16} stroke={1.75} className="shrink-0 opacity-50" aria-hidden="true" />
             <input
               type="search"
               placeholder="Cari produk..."
@@ -616,8 +652,9 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                   : 'Produk digital baru akan segera hadir di sini.'}
             </p>
             {isAdmin && !search.trim() && (
-              <a href="/admin/produk" className="btn btn-primary btn-sm mt-5">
-                + Tambah Produk
+              <a href="/admin/produk" className="btn btn-primary btn-sm mt-5 gap-1.5">
+                <IconPlus size={16} stroke={1.75} aria-hidden="true" />
+                <span>Tambah Produk</span>
               </a>
             )}
           </div>
@@ -692,22 +729,19 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                           }`}
                         >
                           {justAdded ? (
-                            <svg className="th-pop size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                              <path d="M20 6 9 17l-5-5" />
-                            </svg>
+                            <IconCheck size={16} stroke={2} className="th-pop" aria-hidden="true" />
                           ) : (
-                            <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                              <path d="M12 5v14M5 12h14" />
-                            </svg>
+                            <IconShoppingCartPlus size={16} stroke={1.75} aria-hidden="true" />
                           )}
                         </button>
                         <button
                           type="button"
                           disabled={outOfStock}
                           onClick={() => addToCart(product, true)}
-                          className="btn btn-primary btn-sm px-4"
+                          className="btn btn-primary btn-sm gap-1 px-3.5"
                         >
-                          Beli
+                          <IconBolt size={15} stroke={1.75} aria-hidden="true" />
+                          <span>Beli</span>
                         </button>
                       </div>
                     </div>
@@ -738,9 +772,10 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             <button
               type="button"
               onClick={openCheckoutFlow}
-              className="btn btn-primary btn-sm px-5"
+              className="btn btn-primary btn-sm gap-1.5 px-4"
             >
-              Checkout →
+              <span>Checkout</span>
+              <IconArrowRight size={16} stroke={1.75} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -753,14 +788,21 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             <span className="font-semibold text-base-content">{config.storeName}</span> · Produk Digital Otomatis via QRIS
           </div>
           <div className="flex flex-wrap items-center justify-center gap-4">
-            <button type="button" onClick={() => setFaqOpen(true)} className="link link-hover">
-              Bantuan
+            <button
+              type="button"
+              onClick={() => setFaqOpen(true)}
+              className="link link-hover inline-flex items-center gap-1"
+            >
+              <IconHelpCircle size={14} stroke={1.75} aria-hidden="true" />
+              <span>Bantuan</span>
             </button>
-            <a href="/privasi" className="link link-hover">
-              Privasi
+            <a href="/privasi" className="link link-hover inline-flex items-center gap-1">
+              <IconShieldCheck size={14} stroke={1.75} aria-hidden="true" />
+              <span>Privasi</span>
             </a>
-            <a href="/syarat" className="link link-hover">
-              Syarat
+            <a href="/syarat" className="link link-hover inline-flex items-center gap-1">
+              <IconFileText size={14} stroke={1.75} aria-hidden="true" />
+              <span>Syarat</span>
             </a>
           </div>
         </div>
@@ -772,6 +814,11 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
         onClose={() => setCartOpen(false)}
         title={`Keranjang (${cartCount})`}
         subtitle={cartCount > 0 ? `${cartCount} produk siap checkout` : 'Pilih produk dari katalog'}
+        icon={
+          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/12 text-primary">
+            <IconShoppingCart size={19} stroke={1.75} aria-hidden="true" />
+          </span>
+        }
         size="md"
         closeLabel="Tutup keranjang"
       >
@@ -796,9 +843,15 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                   <button
                     type="button"
                     onClick={() => updateCartQty(entry.product.id, -1)}
-                    className="btn btn-xs join-item"
+                    aria-label={entry.quantity <= 1 ? `Hapus ${entry.product.name}` : `Kurangi jumlah ${entry.product.name}`}
+                    title={entry.quantity <= 1 ? 'Hapus' : 'Kurangi'}
+                    className={`btn btn-xs btn-square join-item ${entry.quantity <= 1 ? 'text-error' : ''}`}
                   >
-                    -
+                    {entry.quantity <= 1 ? (
+                      <IconTrash size={14} stroke={1.75} aria-hidden="true" />
+                    ) : (
+                      <IconMinus size={14} stroke={1.75} aria-hidden="true" />
+                    )}
                   </button>
                   <span className="btn btn-xs join-item no-animation pointer-events-none tabular-nums">
                     {entry.quantity}
@@ -806,9 +859,11 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                   <button
                     type="button"
                     onClick={() => updateCartQty(entry.product.id, 1)}
-                    className="btn btn-xs join-item"
+                    aria-label={`Tambah jumlah ${entry.product.name}`}
+                    title="Tambah"
+                    className="btn btn-xs btn-square join-item"
                   >
-                    +
+                    <IconPlus size={14} stroke={1.75} aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -825,9 +880,10 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                 setCartOpen(false);
                 openCheckoutFlow();
               }}
-              className="btn btn-primary w-full"
+              className="btn btn-primary w-full gap-1.5"
             >
-              Lanjut Checkout
+              <span>Lanjut Checkout</span>
+              <IconArrowRight size={17} stroke={1.75} aria-hidden="true" />
             </button>
           </div>
         )}
@@ -839,6 +895,11 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
         onClose={() => setCheckoutOpen(false)}
         title="Checkout & QRIS"
         subtitle="Pembayaran otomatis via QRIS DANA Bisnis"
+        icon={
+          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/12 text-primary">
+            <IconQrcode size={19} stroke={1.75} aria-hidden="true" />
+          </span>
+        }
         size="lg"
         closeLabel="Tutup checkout"
       >
@@ -887,9 +948,12 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                 <button
                   type="button"
                   onClick={handleApplyCoupon}
-                  className="btn btn-neutral btn-sm join-item"
+                  aria-label="Pakai kupon"
+                  title="Pakai kupon"
+                  className="btn btn-neutral btn-sm join-item gap-1.5"
                 >
-                  Pakai
+                  <IconTag size={15} stroke={1.75} aria-hidden="true" />
+                  <span className="hidden sm:inline">Pakai</span>
                 </button>
               </div>
               {couponError && <p className="mt-1.5 text-xs text-error">{couponError}</p>}
@@ -928,9 +992,10 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
               type="button"
               disabled={submittingCheckout || cart.length === 0 || !config.qrisConfigured}
               onClick={handleCreateCheckout}
-              className="btn btn-primary w-full"
+              className="btn btn-primary w-full gap-1.5"
             >
-              {submittingCheckout ? 'Membuat QRIS...' : 'Buat QRIS Pembayaran'}
+              <IconQrcode size={17} stroke={1.75} aria-hidden="true" />
+              <span>{submittingCheckout ? 'Membuat QRIS...' : 'Buat QRIS Pembayaran'}</span>
             </button>
           </div>
         )}
@@ -997,9 +1062,10 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                     type="button"
                     disabled={checkingStatus}
                     onClick={handleManualStatusCheck}
-                    className="btn btn-primary btn-sm flex-1"
+                    className="btn btn-primary btn-sm flex-1 gap-1.5"
                   >
-                    {checkingStatus ? 'Memeriksa...' : 'Cek Status Sekarang'}
+                    <IconRefresh size={15} stroke={1.75} className={checkingStatus ? 'animate-spin' : ''} aria-hidden="true" />
+                    <span>{checkingStatus ? 'Memeriksa...' : 'Cek Status Sekarang'}</span>
                   </button>
 
                   {(() => {
@@ -1009,13 +1075,16 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                         type="button"
                         disabled={notifyingAdmin || waitSec > 0}
                         onClick={handleNotifyAdminPaid}
-                        className="btn btn-outline btn-sm flex-1 border-base-300"
+                        className="btn btn-outline btn-sm flex-1 gap-1.5 border-base-300"
                       >
-                        {notifyingAdmin
-                          ? 'Mengirim...'
-                          : waitSec > 0
-                            ? `Minta Cek Admin (${waitSec}d)`
-                            : 'Sudah Bayar? Minta Cek Admin'}
+                        <IconBrandTelegram size={15} stroke={1.75} aria-hidden="true" />
+                        <span>
+                          {notifyingAdmin
+                            ? 'Mengirim...'
+                            : waitSec > 0
+                              ? `Minta Cek Admin (${waitSec}d)`
+                              : 'Sudah Bayar? Minta Cek Admin'}
+                        </span>
                       </button>
                     );
                   })()}
@@ -1024,9 +1093,10 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                 <button
                   type="button"
                   onClick={() => handleCancelOrder(activeOrder.id)}
-                  className="btn btn-ghost btn-xs text-error"
+                  className="btn btn-ghost btn-xs gap-1 text-error"
                 >
-                  Batalkan Pesanan
+                  <IconX size={14} stroke={1.75} aria-hidden="true" />
+                  <span>Batalkan Pesanan</span>
                 </button>
               </>
             )}
@@ -1050,9 +1120,16 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                     <button
                       type="button"
                       onClick={() => copyText(del.id, del.content)}
-                      className="btn btn-primary btn-xs shrink-0"
+                      aria-label={copiedId === del.id ? 'Tersalin' : 'Salin kode produk'}
+                      title={copiedId === del.id ? 'Tersalin!' : 'Salin'}
+                      className="btn btn-primary btn-xs btn-square shrink-0 sm:w-auto sm:gap-1 sm:px-2.5"
                     >
-                      {copiedId === del.id ? 'Tersalin!' : 'Salin'}
+                      {copiedId === del.id ? (
+                        <IconCheck size={14} stroke={1.75} aria-hidden="true" />
+                      ) : (
+                        <IconCopy size={14} stroke={1.75} aria-hidden="true" />
+                      )}
+                      <span className="hidden sm:inline">{copiedId === del.id ? 'Tersalin' : 'Salin'}</span>
                     </button>
                   </div>
                 </div>
@@ -1061,9 +1138,10 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             <button
               type="button"
               onClick={() => setCheckoutOpen(false)}
-              className="btn btn-primary w-full"
+              className="btn btn-primary w-full gap-1.5"
             >
-              Selesai
+              <IconCheck size={17} stroke={1.75} aria-hidden="true" />
+              <span>Selesai</span>
             </button>
           </div>
         )}
@@ -1075,6 +1153,11 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
         onClose={() => setOrdersOpen(false)}
         title="Pesanan Saya"
         subtitle="Riwayat file & kode produk digital Anda"
+        icon={
+          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/12 text-primary">
+            <IconReceipt size={19} stroke={1.75} aria-hidden="true" />
+          </span>
+        }
         size="lg"
         closeLabel="Tutup pesanan"
       >
@@ -1131,9 +1214,10 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                       setCheckoutStep('qris');
                       setCheckoutOpen(true);
                     }}
-                    className="btn btn-primary btn-xs mt-2.5"
+                    className="btn btn-primary btn-xs mt-2.5 gap-1.5"
                   >
-                    Lanjutkan Bayar QRIS
+                    <IconQrcode size={14} stroke={1.75} aria-hidden="true" />
+                    <span>Lanjutkan Bayar QRIS</span>
                   </button>
                 )}
 
@@ -1148,9 +1232,15 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                         <button
                           type="button"
                           onClick={() => copyText(del.id, del.content)}
-                          className="btn btn-ghost btn-xs text-primary"
+                          aria-label={copiedId === del.id ? 'Tersalin' : 'Salin kode produk'}
+                          title={copiedId === del.id ? 'Tersalin!' : 'Salin'}
+                          className="btn btn-ghost btn-xs btn-square shrink-0 text-primary"
                         >
-                          {copiedId === del.id ? 'Tersalin' : 'Salin'}
+                          {copiedId === del.id ? (
+                            <IconCheck size={15} stroke={1.75} aria-hidden="true" />
+                          ) : (
+                            <IconCopy size={15} stroke={1.75} aria-hidden="true" />
+                          )}
                         </button>
                       </div>
                     ))}
@@ -1224,6 +1314,11 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
         onClose={() => setFaqOpen(false)}
         title="Bantuan Singkat"
         subtitle="Pertanyaan umum seputar pembelian & QRIS"
+        icon={
+          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/12 text-primary">
+            <IconHelpCircle size={19} stroke={1.75} aria-hidden="true" />
+          </span>
+        }
         size="lg"
         closeLabel="Tutup bantuan"
       >

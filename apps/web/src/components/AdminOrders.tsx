@@ -1,3 +1,4 @@
+import { IconCheck, IconRefresh, IconX } from '@tabler/icons-react';
 import { useCallback, useEffect, useState } from 'react';
 
 interface AdminOrder {
@@ -101,17 +102,29 @@ export default function AdminOrders() {
           </p>
         </div>
 
-        <div className="join">
-          {(['all', 'pending', 'paid', 'expired', 'cancelled'] as const).map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setFilter(s)}
-              className={`btn btn-xs join-item ${filter === s ? 'btn-primary' : 'btn-ghost bg-base-100'}`}
-            >
-              {s === 'all' ? 'Semua' : s}
-            </button>
-          ))}
+        <div className="flex items-center gap-1.5">
+          <div className="join">
+            {(['all', 'pending', 'paid', 'expired', 'cancelled'] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setFilter(s)}
+                className={`btn btn-xs join-item ${filter === s ? 'btn-primary' : 'btn-ghost bg-base-100'}`}
+              >
+                {s === 'all' ? 'Semua' : s}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => void load()}
+            disabled={loading}
+            aria-label="Muat ulang pesanan"
+            title="Muat ulang pesanan"
+            className="btn btn-ghost btn-xs btn-square border border-base-300 bg-base-100"
+          >
+            <IconRefresh size={14} stroke={1.75} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
+          </button>
         </div>
       </div>
 
@@ -184,16 +197,20 @@ export default function AdminOrders() {
                         <button
                           type="button"
                           onClick={() => handleConfirm(ord)}
-                          className="btn btn-success btn-xs"
+                          aria-label={`Konfirmasi lunas ${ord.invoiceCode}`}
+                          title="Konfirmasi Lunas"
+                          className="btn btn-success btn-xs btn-square"
                         >
-                          Konfirmasi
+                          <IconCheck size={15} stroke={1.75} aria-hidden="true" />
                         </button>
                         <button
                           type="button"
                           onClick={() => handleCancel(ord)}
-                          className="btn btn-ghost btn-xs text-error"
+                          aria-label={`Batalkan ${ord.invoiceCode}`}
+                          title="Batalkan Pesanan"
+                          className="btn btn-ghost btn-xs btn-square text-error"
                         >
-                          Batal
+                          <IconX size={15} stroke={1.75} aria-hidden="true" />
                         </button>
                       </div>
                     ) : (

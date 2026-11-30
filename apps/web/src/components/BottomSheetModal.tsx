@@ -1,3 +1,4 @@
+import { IconX } from '@tabler/icons-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl';
@@ -355,8 +356,9 @@ export default function BottomSheetModal({
               onClick={() => animateClose()}
               className="btn btn-circle btn-ghost btn-sm -mr-1.5 -mt-0.5 shrink-0"
               aria-label={closeLabel}
+              title={closeLabel}
             >
-              ✕
+              <IconX size={18} stroke={1.75} aria-hidden="true" />
             </button>
           </div>
         </div>

@@ -1,3 +1,13 @@
+import {
+  IconCloudUpload,
+  IconDeviceFloppy,
+  IconLock,
+  IconPackage,
+  IconPencil,
+  IconPlus,
+  IconStackPush,
+  IconTrash,
+} from '@tabler/icons-react';
 import { useCallback, useEffect, useState } from 'react';
 import BottomSheetModal from './BottomSheetModal';
 
@@ -217,8 +227,9 @@ export default function AdminProducts() {
             Semua kode lisensi, akun, dan link digital dienkripsi AES-256-GCM di database D1.
           </p>
         </div>
-        <button type="button" onClick={openCreate} className="btn btn-primary btn-sm">
-          + Tambah Produk
+        <button type="button" onClick={openCreate} className="btn btn-primary btn-sm gap-1.5">
+          <IconPlus size={16} stroke={1.75} aria-hidden="true" />
+          <span>Tambah Produk</span>
         </button>
       </div>
 
@@ -247,7 +258,7 @@ export default function AdminProducts() {
             ) : products.length === 0 ? (
               <tr>
                 <td colSpan={6} className="py-10 text-center text-xs text-base-content/60">
-                  Belum ada produk. Klik &quot;+ Tambah Produk&quot; untuk mulai berjualan.
+                  Belum ada produk. Klik &quot;Tambah Produk&quot; untuk mulai berjualan.
                 </td>
               </tr>
             ) : (
@@ -287,20 +298,30 @@ export default function AdminProducts() {
                             setStockTarget(p);
                             setStockLines('');
                           }}
-                          className="btn btn-primary btn-outline btn-xs"
+                          aria-label={`Tambah stok ${p.name}`}
+                          title="Tambah Stok"
+                          className="btn btn-primary btn-outline btn-xs btn-square"
                         >
-                          + Stok
+                          <IconStackPush size={15} stroke={1.75} aria-hidden="true" />
                         </button>
                       )}
-                      <button type="button" onClick={() => openEdit(p)} className="btn btn-ghost btn-xs">
-                        Edit
+                      <button
+                        type="button"
+                        onClick={() => openEdit(p)}
+                        aria-label={`Edit ${p.name}`}
+                        title="Edit Produk"
+                        className="btn btn-ghost btn-xs btn-square"
+                      >
+                        <IconPencil size={15} stroke={1.75} aria-hidden="true" />
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDelete(p)}
-                        className="btn btn-ghost btn-xs text-error"
+                        aria-label={`Hapus ${p.name}`}
+                        title="Hapus Produk"
+                        className="btn btn-ghost btn-xs btn-square text-error"
                       >
-                        Hapus
+                        <IconTrash size={15} stroke={1.75} aria-hidden="true" />
                       </button>
                     </div>
                   </td>
@@ -317,6 +338,11 @@ export default function AdminProducts() {
         onClose={() => setFormOpen(false)}
         title={editingId ? 'Edit Produk' : 'Tambah Produk Baru'}
         subtitle="Kelola detail, harga, dan metode pengiriman digital"
+        icon={
+          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/12 text-primary">
+            <IconPackage size={19} stroke={1.75} aria-hidden="true" />
+          </span>
+        }
         size="lg"
         closeLabel="Tutup form produk"
       >
@@ -396,8 +422,9 @@ export default function AdminProducts() {
               />
             </label>
             {cloudinary.cloudName && cloudinary.uploadPreset && (
-              <label className="btn btn-outline btn-xs">
-                {uploadingImg ? 'Mengunggah...' : 'Upload via Cloudinary'}
+              <label className="btn btn-outline btn-xs gap-1.5">
+                <IconCloudUpload size={15} stroke={1.75} aria-hidden="true" />
+                <span>{uploadingImg ? 'Mengunggah...' : 'Upload via Cloudinary'}</span>
                 <input
                   type="file"
                   accept="image/*"
@@ -441,8 +468,9 @@ export default function AdminProducts() {
             <button type="button" onClick={() => setFormOpen(false)} className="btn btn-ghost btn-sm">
               Batal
             </button>
-            <button type="submit" disabled={saving} className="btn btn-primary btn-sm">
-              {saving ? 'Menyimpan...' : 'Simpan Produk'}
+            <button type="submit" disabled={saving} className="btn btn-primary btn-sm gap-1.5">
+              <IconDeviceFloppy size={16} stroke={1.75} aria-hidden="true" />
+              <span>{saving ? 'Menyimpan...' : 'Simpan Produk'}</span>
             </button>
           </div>
         </form>
@@ -454,6 +482,11 @@ export default function AdminProducts() {
         onClose={() => setStockTarget(null)}
         title={stockTarget ? `Tambah Stok: ${stockTarget.name}` : 'Tambah Stok'}
         subtitle="1 kode lisensi / akun per baris (dienkripsi AES-256-GCM)"
+        icon={
+          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/12 text-primary">
+            <IconStackPush size={19} stroke={1.75} aria-hidden="true" />
+          </span>
+        }
         size="lg"
         closeLabel="Tutup tambah stok"
       >
@@ -473,9 +506,10 @@ export default function AdminProducts() {
               type="button"
               disabled={savingStock}
               onClick={handleAddStock}
-              className="btn btn-primary btn-sm"
+              className="btn btn-primary btn-sm gap-1.5"
             >
-              {savingStock ? 'Mengenkripsi...' : 'Simpan Stok Terenkripsi'}
+              <IconLock size={15} stroke={1.75} aria-hidden="true" />
+              <span>{savingStock ? 'Mengenkripsi...' : 'Simpan Stok Terenkripsi'}</span>
             </button>
           </div>
         </div>

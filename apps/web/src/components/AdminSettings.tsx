@@ -1,3 +1,14 @@
+import {
+  IconBrandTelegram,
+  IconBuildingStore,
+  IconCircleCheck,
+  IconDeviceFloppy,
+  IconPhoto,
+  IconPlugConnected,
+  IconQrcode,
+  IconSend,
+  IconShieldCheck,
+} from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 
 interface SettingsState {
@@ -185,21 +196,24 @@ export default function AdminSettings() {
       <div role="tablist" className="tabs tabs-box overflow-x-auto border border-base-300 bg-base-100 p-1">
         {(
           [
-            ['umum', 'Umum'],
-            ['qris', 'Payhook & QRIS'],
-            ['telegram', 'Bot Telegram'],
-            ['media', 'Media Cloudinary'],
-            ['keamanan', 'Keamanan'],
+            ['umum', 'Umum', IconBuildingStore],
+            ['qris', 'Payhook & QRIS', IconQrcode],
+            ['telegram', 'Bot Telegram', IconBrandTelegram],
+            ['media', 'Media Cloudinary', IconPhoto],
+            ['keamanan', 'Keamanan', IconShieldCheck],
           ] as const
-        ).map(([key, label]) => (
+        ).map(([key, label, TabIcon]) => (
           <button
             key={key}
             type="button"
             role="tab"
+            aria-label={label}
+            title={label}
             onClick={() => setTab(key)}
-            className={`tab text-xs font-medium ${tab === key ? 'tab-active' : ''}`}
+            className={`tab gap-1.5 text-xs font-medium ${tab === key ? 'tab-active' : ''}`}
           >
-            {label}
+            <TabIcon size={15} stroke={1.75} aria-hidden="true" />
+            <span className="hidden sm:inline">{label}</span>
           </button>
         ))}
       </div>
@@ -363,17 +377,19 @@ export default function AdminSettings() {
                 type="button"
                 disabled={connectingTg || !settings.telegramBotConfigured}
                 onClick={handleConnectTelegram}
-                className="btn btn-outline btn-primary btn-xs"
+                className="btn btn-outline btn-primary btn-xs gap-1.5"
               >
-                {connectingTg ? 'Menghubungkan...' : 'Aktifkan Webhook Telegram'}
+                <IconPlugConnected size={15} stroke={1.75} aria-hidden="true" />
+                <span>{connectingTg ? 'Menghubungkan...' : 'Aktifkan Webhook Telegram'}</span>
               </button>
               <button
                 type="button"
                 disabled={testingTg || !settings.telegramBotConfigured}
                 onClick={handleTestTelegram}
-                className="btn btn-outline btn-xs"
+                className="btn btn-outline btn-xs gap-1.5"
               >
-                {testingTg ? 'Mengirim...' : 'Kirim Pesan Tes'}
+                <IconSend size={14} stroke={1.75} aria-hidden="true" />
+                <span>{testingTg ? 'Mengirim...' : 'Kirim Pesan Tes'}</span>
               </button>
             </div>
           </div>
@@ -411,12 +427,19 @@ export default function AdminSettings() {
           <div className="space-y-3 text-xs">
             <div className="rounded-box bg-base-200 p-4 space-y-2">
               <div className="font-bold text-sm">Status Hardening Produksi</div>
-              <ul className="space-y-1.5">
-                <li>✓ Zero-Trust Admin Guard 2 Lapis (Astro Middleware + Hono API) — tanpa preview bypass</li>
-                <li>✓ Enkripsi AES-256-GCM untuk stok lisensi digital, QRIS, Payhook secret, &amp; Telegram Bot Token di D1</li>
-                <li>✓ Verifikasi HMAC-SHA256 (Payhook) &amp; Secret Token + User ID Whitelist (Bot Telegram)</li>
-                <li>✓ Proteksi CSRF/Origin, HSTS, strict CSP, X-Frame-Options: DENY, dan Cache-Control: no-store</li>
-                <li>✓ Anti-oversell atomic stock reservation &amp; D1 rate limiting per user/IP/order</li>
+              <ul className="space-y-2">
+                {[
+                  'Zero-Trust Admin Guard 2 Lapis (Astro Middleware + Hono API) — tanpa preview bypass',
+                  'Enkripsi AES-256-GCM untuk stok lisensi digital, QRIS, Payhook secret, & Telegram Bot Token di D1',
+                  'Verifikasi HMAC-SHA256 (Payhook) & Secret Token + User ID Whitelist (Bot Telegram)',
+                  'Proteksi CSRF/Origin, HSTS, strict CSP, X-Frame-Options: DENY, dan Cache-Control: no-store',
+                  'Anti-oversell atomic stock reservation & D1 rate limiting per user/IP/order',
+                ].map((item) => (
+                  <li key={item} className="flex items-start gap-2">
+                    <IconCircleCheck size={15} stroke={1.75} className="mt-0.5 shrink-0 text-success" aria-hidden="true" />
+                    <span>{item}</span>
+                  </li>
+                ))}
               </ul>
             </div>
 
@@ -439,8 +462,9 @@ export default function AdminSettings() {
 
         {tab !== 'keamanan' && (
           <div className="pt-2">
-            <button type="submit" disabled={saving} className="btn btn-primary btn-sm">
-              {saving ? 'Menyimpan...' : 'Simpan Pengaturan'}
+            <button type="submit" disabled={saving} className="btn btn-primary btn-sm gap-1.5">
+              <IconDeviceFloppy size={16} stroke={1.75} aria-hidden="true" />
+              <span>{saving ? 'Menyimpan...' : 'Simpan Pengaturan'}</span>
             </button>
           </div>
         )}

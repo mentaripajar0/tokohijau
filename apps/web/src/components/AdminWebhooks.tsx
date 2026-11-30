@@ -1,3 +1,4 @@
+import { IconCheck, IconCode, IconCopy, IconSend } from '@tabler/icons-react';
 import { useCallback, useEffect, useState } from 'react';
 import BottomSheetModal from './BottomSheetModal';
 
@@ -82,9 +83,10 @@ export default function AdminWebhooks() {
           type="button"
           disabled={testing || !secretConfigured}
           onClick={handleTest}
-          className="btn btn-primary btn-sm"
+          className="btn btn-primary btn-sm gap-1.5"
         >
-          {testing ? 'Menguji...' : 'Uji Webhook HMAC-SHA256'}
+          <IconSend size={15} stroke={1.75} aria-hidden="true" />
+          <span>{testing ? 'Menguji...' : 'Uji Webhook HMAC-SHA256'}</span>
         </button>
       </div>
 
@@ -112,9 +114,16 @@ export default function AdminWebhooks() {
               setCopied(true);
               setTimeout(() => setCopied(false), 2000);
             }}
-            className="btn btn-neutral btn-sm join-item"
+            aria-label={copied ? 'URL tersalin' : 'Salin URL Webhook'}
+            title={copied ? 'Tersalin!' : 'Salin URL'}
+            className="btn btn-neutral btn-sm join-item gap-1.5"
           >
-            {copied ? 'Tersalin!' : 'Salin URL'}
+            {copied ? (
+              <IconCheck size={15} stroke={1.75} aria-hidden="true" />
+            ) : (
+              <IconCopy size={15} stroke={1.75} aria-hidden="true" />
+            )}
+            <span className="hidden sm:inline">{copied ? 'Tersalin!' : 'Salin URL'}</span>
           </button>
         </div>
 
@@ -172,9 +181,11 @@ export default function AdminWebhooks() {
                     <button
                       type="button"
                       onClick={() => setSelectedPayload(log.rawPayload)}
-                      className="btn btn-ghost btn-xs text-primary"
+                      aria-label="Lihat payload JSON"
+                      title="Lihat JSON"
+                      className="btn btn-ghost btn-xs btn-square text-primary"
                     >
-                      Lihat JSON
+                      <IconCode size={16} stroke={1.75} aria-hidden="true" />
                     </button>
                   </td>
                 </tr>
@@ -189,6 +200,11 @@ export default function AdminWebhooks() {
         onClose={() => setSelectedPayload(null)}
         title="Payload Webhook"
         subtitle="Isi JSON mentah yang diterima dari PayHook"
+        icon={
+          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/12 text-primary">
+            <IconCode size={19} stroke={1.75} aria-hidden="true" />
+          </span>
+        }
         size="xl"
         closeLabel="Tutup payload"
       >

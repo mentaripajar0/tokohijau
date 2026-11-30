@@ -17,6 +17,7 @@
   "dependencies": {
     "@astrojs/cloudflare": "^12.6.0",
     "@astrojs/react": "^4.2.0",
+    "@tabler/icons-react": "^3.54.0",
     "@tailwindcss/vite": "^4.1.0",
     "astro": "^5.7.0",
     "better-auth": "^1.2.0",

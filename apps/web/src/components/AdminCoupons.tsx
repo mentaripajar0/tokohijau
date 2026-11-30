@@ -1,3 +1,11 @@
+import {
+  IconDeviceFloppy,
+  IconPlus,
+  IconTicket,
+  IconToggleLeft,
+  IconToggleRight,
+  IconTrash,
+} from '@tabler/icons-react';
 import { useCallback, useEffect, useState } from 'react';
 import BottomSheetModal from './BottomSheetModal';
 
@@ -93,8 +101,13 @@ export default function AdminCoupons() {
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Kupon Diskon</h1>
           <p className="text-xs text-base-content/60">Kelola kode promo persen atau potongan nominal tetap.</p>
         </div>
-        <button type="button" onClick={() => setFormOpen(true)} className="btn btn-primary btn-sm">
-          + Tambah Kupon
+        <button
+          type="button"
+          onClick={() => setFormOpen(true)}
+          className="btn btn-primary btn-sm gap-1.5"
+        >
+          <IconPlus size={16} stroke={1.75} aria-hidden="true" />
+          <span>Tambah Kupon</span>
         </button>
       </div>
 
@@ -146,15 +159,27 @@ export default function AdminCoupons() {
                   </td>
                   <td className="text-right">
                     <div className="flex justify-end gap-1">
-                      <button type="button" onClick={() => toggleActive(c)} className="btn btn-ghost btn-xs">
-                        {c.isActive ? 'Matikan' : 'Aktifkan'}
+                      <button
+                        type="button"
+                        onClick={() => toggleActive(c)}
+                        aria-label={c.isActive ? `Nonaktifkan kupon ${c.code}` : `Aktifkan kupon ${c.code}`}
+                        title={c.isActive ? 'Nonaktifkan' : 'Aktifkan'}
+                        className="btn btn-ghost btn-xs btn-square"
+                      >
+                        {c.isActive ? (
+                          <IconToggleRight size={18} stroke={1.75} className="text-success" aria-hidden="true" />
+                        ) : (
+                          <IconToggleLeft size={18} stroke={1.75} className="opacity-60" aria-hidden="true" />
+                        )}
                       </button>
                       <button
                         type="button"
                         onClick={() => deleteCoupon(c)}
-                        className="btn btn-ghost btn-xs text-error"
+                        aria-label={`Hapus kupon ${c.code}`}
+                        title="Hapus Kupon"
+                        className="btn btn-ghost btn-xs btn-square text-error"
                       >
-                        Hapus
+                        <IconTrash size={15} stroke={1.75} aria-hidden="true" />
                       </button>
                     </div>
                   </td>
@@ -170,6 +195,11 @@ export default function AdminCoupons() {
         onClose={() => setFormOpen(false)}
         title="Tambah Kupon Baru"
         subtitle="Buat promo potongan persen atau nominal tetap"
+        icon={
+          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/12 text-primary">
+            <IconTicket size={19} stroke={1.75} aria-hidden="true" />
+          </span>
+        }
         size="md"
         closeLabel="Tutup form kupon"
       >
@@ -253,8 +283,9 @@ export default function AdminCoupons() {
             <button type="button" onClick={() => setFormOpen(false)} className="btn btn-ghost btn-sm">
               Batal
             </button>
-            <button type="submit" className="btn btn-primary btn-sm">
-              Simpan Kupon
+            <button type="submit" className="btn btn-primary btn-sm gap-1.5">
+              <IconDeviceFloppy size={16} stroke={1.75} aria-hidden="true" />
+              <span>Simpan Kupon</span>
             </button>
           </div>
         </form>

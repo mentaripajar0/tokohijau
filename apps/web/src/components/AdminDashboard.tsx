@@ -1,3 +1,12 @@
+import {
+  IconAlertTriangle,
+  IconArrowRight,
+  IconCircleCheck,
+  IconClock,
+  IconPackage,
+  IconPlus,
+  IconWallet,
+} from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 
 interface DashboardData {
@@ -67,14 +76,22 @@ export default function AdminDashboard() {
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Ringkasan Toko</h1>
           <p className="text-xs text-base-content/60">Pantau performa penjualan, stok, dan keamanan real-time.</p>
         </div>
-        <a href="/admin/produk" className="btn btn-primary btn-sm">
-          + Kelola Produk
+        <a
+          href="/admin/produk"
+          aria-label="Kelola Produk"
+          title="Kelola Produk"
+          className="btn btn-primary btn-sm gap-1.5"
+        >
+          <IconPlus size={16} stroke={1.75} aria-hidden="true" />
+          <span className="hidden sm:inline">Kelola Produk</span>
+          <span className="sm:hidden">Produk</span>
         </a>
       </div>
 
       {/* Readiness Checklist */}
       {(!data.readiness.qrisConfigured || !data.readiness.payhookSecretConfigured) && (
-        <div className="alert alert-warning text-xs">
+        <div className="alert alert-warning items-start text-xs">
+          <IconAlertTriangle size={18} stroke={1.75} className="mt-0.5 shrink-0" aria-hidden="true" />
           <div>
             <div className="font-bold">Lengkapi Konfigurasi Pembayaran Produksi:</div>
             <ul className="mt-1 list-disc pl-4">
@@ -97,25 +114,37 @@ export default function AdminDashboard() {
       {/* Stats Grid */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <div style={{ '--stagger-i': 0 } as React.CSSProperties} className="th-fade-up rounded-box border border-base-300 bg-base-100 p-4 sm:p-5">
-          <div className="text-xs font-medium text-base-content/60">Total Omzet</div>
+          <div className="flex items-center justify-between text-xs font-medium text-base-content/60">
+            <span>Total Omzet</span>
+            <IconWallet size={16} stroke={1.75} className="text-primary/80" aria-hidden="true" />
+          </div>
           <div className="mt-1.5 text-xl font-extrabold tracking-tight text-primary tabular-nums sm:text-2xl">
             {formatRp(data.stats.totalRevenue)}
           </div>
         </div>
         <div style={{ '--stagger-i': 1 } as React.CSSProperties} className="th-fade-up rounded-box border border-base-300 bg-base-100 p-4 sm:p-5">
-          <div className="text-xs font-medium text-base-content/60">Pesanan Lunas</div>
+          <div className="flex items-center justify-between text-xs font-medium text-base-content/60">
+            <span>Pesanan Lunas</span>
+            <IconCircleCheck size={16} stroke={1.75} className="text-success/80" aria-hidden="true" />
+          </div>
           <div className="mt-1.5 text-xl font-extrabold tracking-tight tabular-nums sm:text-2xl">
             {data.stats.paidOrders}
           </div>
         </div>
         <div style={{ '--stagger-i': 2 } as React.CSSProperties} className="th-fade-up rounded-box border border-base-300 bg-base-100 p-4 sm:p-5">
-          <div className="text-xs font-medium text-base-content/60">Menunggu Bayar</div>
+          <div className="flex items-center justify-between text-xs font-medium text-base-content/60">
+            <span>Menunggu Bayar</span>
+            <IconClock size={16} stroke={1.75} className="text-warning/80" aria-hidden="true" />
+          </div>
           <div className="mt-1.5 text-xl font-extrabold tracking-tight text-warning tabular-nums sm:text-2xl">
             {data.stats.pendingOrders}
           </div>
         </div>
         <div style={{ '--stagger-i': 3 } as React.CSSProperties} className="th-fade-up rounded-box border border-base-300 bg-base-100 p-4 sm:p-5">
-          <div className="text-xs font-medium text-base-content/60">Produk Aktif</div>
+          <div className="flex items-center justify-between text-xs font-medium text-base-content/60">
+            <span>Produk Aktif</span>
+            <IconPackage size={16} stroke={1.75} className="text-base-content/55" aria-hidden="true" />
+          </div>
           <div className="mt-1.5 text-xl font-extrabold tracking-tight tabular-nums sm:text-2xl">
             {data.stats.activeProducts}{' '}
             <span className="text-sm font-medium text-base-content/50">/ {data.stats.totalProducts}</span>
@@ -128,8 +157,9 @@ export default function AdminDashboard() {
         <div className="rounded-box border border-base-300 bg-base-100 p-5 lg:col-span-2">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-base font-bold">Pesanan Terbaru</h2>
-            <a href="/admin/pesanan" className="link link-primary text-xs">
-              Lihat semua →
+            <a href="/admin/pesanan" className="link link-primary inline-flex items-center gap-1 text-xs">
+              <span>Lihat semua</span>
+              <IconArrowRight size={14} stroke={1.75} aria-hidden="true" />
             </a>
           </div>
           {data.recentOrders.length === 0 ? (
