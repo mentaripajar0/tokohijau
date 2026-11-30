@@ -8,6 +8,7 @@ import {
   IconMinus,
   IconPackage,
   IconPlus,
+  IconReceipt,
   IconShare,
   IconShieldLock,
   IconShoppingCart,
@@ -141,6 +142,19 @@ export default function ProductDetailView({
 
           <div className="flex items-center gap-1.5 sm:gap-2">
             <ThemeToggle />
+
+            {initialUser && (
+              <span className="tooltip tooltip-bottom th-tip-mobile-only" data-tip="Pesanan Saya">
+                <a
+                  href="/pesanan"
+                  aria-label="Pesanan Saya"
+                  className="btn btn-ghost btn-sm btn-square sm:w-auto sm:gap-1.5 sm:px-3 sm:text-xs sm:font-medium"
+                >
+                  <IconReceipt size={18} stroke={1.75} aria-hidden="true" />
+                  <span className="hidden sm:inline">Pesanan</span>
+                </a>
+              </span>
+            )}
 
             {initialIsAdmin && (
               <span className="tooltip tooltip-bottom" data-tip="Panel Admin">

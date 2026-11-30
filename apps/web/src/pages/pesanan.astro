@@ -1,0 +1,61 @@
+---
+import { env } from 'cloudflare:workers';
+import { desc, eq } from 'drizzle-orm';
+import BuyerOrdersPage, {
+  type BuyerOrderRecord,
+  type BuyerTicketSummary,
+} from '../components/BuyerOrdersPage';
+import { createDb } from '../db';
+import { supportTickets } from '../db/schema';
+import StoreLayout from '../layouts/StoreLayout.astro';
+import { getUserOrdersWithDeliveries } from '../server/orders';
+import { getPublicStoreConfig } from '../server/settings';
+
+const user = Astro.locals.user;
+if (!user) {
+  return Astro.redirect('/login?next=/pesanan');
+}
+
+const config = await getPublicStoreConfig(env);
+
+let initialOrders: BuyerOrderRecord[] = [];
+let initialTickets: BuyerTicketSummary[] = [];
+
+if (env?.DB) {
+  initialOrders = (await getUserOrdersWithDeliveries(env, user.id)) as BuyerOrderRecord[];
+  const db = createDb(env.DB);
+  const ticketRows = await db
+    .select()
+    .from(supportTickets)
+    .where(eq(supportTickets.userId, user.id))
+    .orderBy(desc(supportTickets.lastMessageAt))
+    .limit(20);
+
+  initialTickets = ticketRows.map((t) => ({
+    id: t.id,
+    ticketCode: t.ticketCode,
+    subject: t.subject,
+    category: t.category as 'pembayaran' | 'produk' | 'lainnya',
+    invoiceCode: t.invoiceCode ?? null,
+    status: t.status as 'open' | 'closed',
+    lastMessagePreview: t.lastMessagePreview,
+    lastMessageAt: t.lastMessageAt,
+    unreadByUser: t.unreadByUser,
+    createdAt: t.createdAt,
+  }));
+}
+---
+
+<StoreLayout
+  title={`Pesanan Saya — ${config.storeName}`}
+  description={`Riwayat pesanan, aktivitas berjalan, dan invoice pembelian Anda di ${config.storeName}.`}
+>
+  <BuyerOrdersPage
+    client:load
+    initialUser={user}
+    initialIsAdmin={Astro.locals.isAdmin}
+    initialConfig={config}
+    initialOrders={initialOrders}
+    initialTickets={initialTickets}
+  />
+</StoreLayout>

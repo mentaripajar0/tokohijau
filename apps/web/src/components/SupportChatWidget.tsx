@@ -48,6 +48,11 @@ interface Props {
     key: number;
     subject: string;
     category?: 'pembayaran' | 'produk' | 'lainnya';
+    invoiceCode?: string;
+  } | null;
+  openTicketRequest?: {
+    key: number;
+    ticketId?: string;
   } | null;
   bottomOffsetClass?: string;
 }
@@ -83,6 +88,7 @@ export default function SupportChatWidget({
   onEnsureOrders,
   onRequireLogin,
   prefillRequest,
+  openTicketRequest,
   bottomOffsetClass,
 }: Props) {
   const [open, setOpen] = useState(false);
@@ -111,6 +117,7 @@ export default function SupportChatWidget({
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const prevMsgCountRef = useRef(0);
   const lastPrefillKeyRef = useRef<number | null>(null);
+  const lastOpenTicketKeyRef = useRef<number | null>(null);
 
   const fetchTickets = useCallback(async (silent = false) => {
     if (!user) return;
@@ -332,7 +339,7 @@ export default function SupportChatWidget({
     }
   };
 
-  // Handle external prefill trigger (e.g., "Tanya Admin" from product detail page)
+  // Handle external prefill trigger (e.g., "Tanya Admin" from product detail or orders page)
   useEffect(() => {
     if (!prefillRequest || prefillRequest.key === lastPrefillKeyRef.current) return;
     lastPrefillKeyRef.current = prefillRequest.key;
@@ -343,7 +350,7 @@ export default function SupportChatWidget({
     setError('');
     setSubject(prefillRequest.subject.slice(0, 120));
     setCategory(prefillRequest.category ?? 'produk');
-    setInvoiceCode('');
+    setInvoiceCode(prefillRequest.invoiceCode ?? '');
     setInitialMessage('');
     setActiveTicket(null);
     setView('create');
@@ -351,6 +358,29 @@ export default function SupportChatWidget({
     onEnsureOrders();
     void fetchTickets(true);
   }, [prefillRequest, user, onRequireLogin, onEnsureOrders, fetchTickets]);
+
+  // Handle external request to open a specific ticket thread or the ticket list
+  useEffect(() => {
+    if (!openTicketRequest || openTicketRequest.key === lastOpenTicketKeyRef.current) return;
+    lastOpenTicketKeyRef.current = openTicketRequest.key;
+    if (!user) {
+      onRequireLogin();
+      return;
+    }
+    setError('');
+    setOpen(true);
+    if (openTicketRequest.ticketId) {
+      setMessages([]);
+      setReplyInput('');
+      setView('chat');
+      void fetchMessages(openTicketRequest.ticketId, false);
+      void fetchTickets(true);
+    } else {
+      setActiveTicket(null);
+      setView('list');
+      void fetchTickets(false);
+    }
+  }, [openTicketRequest, user, onRequireLogin, fetchMessages, fetchTickets]);
 
   const modalTitle =
     view === 'create'

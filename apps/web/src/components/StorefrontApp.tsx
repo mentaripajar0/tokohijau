@@ -1236,14 +1236,23 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
               </button>
             </div>
           ) : checkoutStep === 'done' && activeOrder ? (
-            <button
-              type="button"
-              onClick={() => setCheckoutOpen(false)}
-              className="btn btn-primary w-full gap-1.5"
-            >
-              <IconCheck size={17} stroke={1.75} aria-hidden="true" />
-              <span>Selesai</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <a
+                href="/pesanan"
+                className="btn btn-outline flex-1 gap-1.5 border-base-300"
+              >
+                <IconReceipt size={17} stroke={1.75} aria-hidden="true" />
+                <span>Riwayat &amp; Invoice</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => setCheckoutOpen(false)}
+                className="btn btn-primary flex-1 gap-1.5"
+              >
+                <IconCheck size={17} stroke={1.75} aria-hidden="true" />
+                <span>Selesai</span>
+              </button>
+            </div>
           ) : undefined
         }
       >
@@ -1442,6 +1451,11 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
         open={ordersOpen}
         onClose={() => setOrdersOpen(false)}
         title="Pesanan Saya"
+        subtitle={
+          !loadingOrders && orders.length > 5
+            ? `Menampilkan 5 dari ${orders.length} pesanan terbaru`
+            : undefined
+        }
         icon={
           <span className="flex size-9 items-center justify-center rounded-lg bg-primary/12 text-primary">
             <IconReceipt size={19} stroke={1.75} aria-hidden="true" />
@@ -1449,6 +1463,15 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
         }
         size="lg"
         closeLabel="Tutup pesanan"
+        footer={
+          <a
+            href="/pesanan"
+            className="btn btn-primary btn-sm w-full gap-1.5"
+          >
+            <span>Lihat Semua</span>
+            <IconArrowRight size={15} stroke={1.85} aria-hidden="true" />
+          </a>
+        }
       >
         <div className="space-y-3">
           {loadingOrders ? (
@@ -1460,7 +1483,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
               Belum ada riwayat pesanan.
             </p>
           ) : (
-            orders.map((ord) => (
+            orders.slice(0, 5).map((ord) => (
               <div key={ord.id} className="rounded-box border border-base-300 bg-base-200/40 p-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <div>

@@ -568,6 +568,8 @@ export async function getUserOrdersWithDeliveries(env: CloudflareEnv, userId: st
       id: ord.id,
       invoiceCode: ord.invoiceCode,
       status: ord.status,
+      userName: ord.userName,
+      userEmail: ord.userEmail,
       subtotal: ord.subtotal,
       discountAmount: ord.discountAmount,
       uniqueCode: ord.uniqueCode,

@@ -353,3 +353,40 @@ body {
     transform: none !important;
   }
 }
+
+/* Dedicated print layout when exporting an Invoice modal to Print / PDF */
+.th-invoice-print-sheet {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
+
+  html,
+  body.th-printing-invoice {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    overflow: visible !important;
+    height: auto !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body.th-printing-invoice > *:not(.th-invoice-print-sheet) {
+    display: none !important;
+  }
+
+  body.th-printing-invoice > .th-invoice-print-sheet {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+}
