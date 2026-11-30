@@ -294,6 +294,20 @@ body {
   }
 }
 
+/* Mobile/Touch: prevent instant tap hover flash; show tooltip only on long-press (.tooltip-open) */
+@media (hover: none), (pointer: coarse) {
+  .tooltip:not(.tooltip-open)::before,
+  .tooltip:not(.tooltip-open)::after {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+
+  .tooltip {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}
+
 /* Accessibility: respect OS reduced motion preference */
 @media (prefers-reduced-motion: reduce) {
   html {
