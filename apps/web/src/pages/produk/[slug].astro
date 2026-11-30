@@ -1,0 +1,108 @@
+---
+import { env } from 'cloudflare:workers';
+import { and, desc, eq, ne, sql } from 'drizzle-orm';
+import ProductDetailView from '../../components/ProductDetailView';
+import StoreLayout from '../../layouts/StoreLayout.astro';
+import { createDb } from '../../db';
+import { products, productStocks } from '../../db/schema';
+import { releaseExpiredOrders } from '../../server/orders';
+import { getPublicStoreConfig } from '../../server/settings';
+import type { PublicProduct } from '../../types';
+
+const slug = (Astro.params.slug ?? '').trim();
+const config = await getPublicStoreConfig(env);
+
+let product: PublicProduct | null = null;
+let relatedProducts: PublicProduct[] = [];
+
+if (env?.DB && slug) {
+  await releaseExpiredOrders(env);
+  const db = createDb(env.DB);
+
+  const found = await db
+    .select()
+    .from(products)
+    .where(and(eq(products.slug, slug), eq(products.isActive, true)))
+    .limit(1);
+
+  const row = found[0];
+  if (row) {
+    const stockCounts = await db
+      .select({
+        productId: productStocks.productId,
+        count: sql<number>`count(*)`,
+      })
+      .from(productStocks)
+      .where(eq(productStocks.status, 'available'))
+      .groupBy(productStocks.productId);
+    const stockMap = new Map(stockCounts.map((s) => [s.productId, Number(s.count)]));
+
+    product = {
+      id: row.id,
+      slug: row.slug,
+      name: row.name,
+      description: row.description,
+      category: row.category,
+      price: row.price,
+      imageUrl: row.imageUrl ?? null,
+      deliveryType: row.deliveryType as 'unique_stock' | 'reusable_link',
+      availableStock: row.deliveryType === 'reusable_link' ? -1 : (stockMap.get(row.id) ?? 0),
+      isActive: row.isActive,
+    };
+
+    const otherRows = await db
+      .select()
+      .from(products)
+      .where(and(eq(products.isActive, true), ne(products.id, row.id)))
+      .orderBy(desc(products.createdAt))
+      .limit(12);
+
+    const sameCategory = otherRows.filter((r) => r.category === row.category);
+    const diffCategory = otherRows.filter((r) => r.category !== row.category);
+    relatedProducts = [...sameCategory, ...diffCategory].slice(0, 6).map((p) => ({
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      description: p.description,
+      category: p.category,
+      price: p.price,
+      imageUrl: p.imageUrl ?? null,
+      deliveryType: p.deliveryType as 'unique_stock' | 'reusable_link',
+      availableStock: p.deliveryType === 'reusable_link' ? -1 : (stockMap.get(p.id) ?? 0),
+      isActive: p.isActive,
+    }));
+  }
+}
+
+if (!product) {
+  Astro.response.status = 404;
+}
+---
+
+<StoreLayout
+  title={product ? `${product.name} — ${config.storeName}` : `Produk Tidak Ditemukan — ${config.storeName}`}
+  description={product?.description || (product ? `${product.name} — ${config.storeName}` : config.storeName)}
+>
+  {product ? (
+    <ProductDetailView
+      client:load
+      product={product}
+      relatedProducts={relatedProducts}
+      initialUser={Astro.locals.user}
+      initialIsAdmin={Astro.locals.isAdmin}
+      initialConfig={config}
+    />
+  ) : (
+    <main class="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center px-4 text-center">
+      <div class="rounded-box border border-base-300 bg-base-100 p-8 shadow-xs">
+        <h1 class="text-xl font-bold tracking-tight">Produk tidak ditemukan</h1>
+        <p class="mt-2 text-sm text-base-content/65">
+          Produk mungkin sudah tidak aktif atau tautan tidak valid.
+        </p>
+        <a href="/" class="btn btn-primary btn-sm mt-5">
+          Kembali ke Katalog
+        </a>
+      </div>
+    </main>
+  )}
+</StoreLayout>

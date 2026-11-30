@@ -1,5 +1,6 @@
 import {
   IconArrowRight,
+  IconArrowsSort,
   IconBolt,
   IconBrandTelegram,
   IconCheck,
@@ -22,7 +23,8 @@ import {
   IconTrash,
   IconX,
 } from '@tabler/icons-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { readStoredCart, writeStoredCart } from '../lib/cartStorage';
 import type { PublicProduct, SessionUser, StorePublicConfig } from '../types';
 import BottomSheetModal from './BottomSheetModal';
 import SupportChatWidget from './SupportChatWidget';
@@ -97,10 +99,15 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState<string>('Semua');
   const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState<'newest' | 'price_asc' | 'price_desc'>('newest');
+  const [inStockOnly, setInStockOnly] = useState(false);
 
   const [cart, setCart] = useState<CartEntry[]>([]);
+  const [cartHydrated, setCartHydrated] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [justAddedId, setJustAddedId] = useState<string | null>(null);
+  const cartHydratedRef = useRef(false);
+  const urlActionHandledRef = useRef(false);
 
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [checkoutStep, setCheckoutStep] = useState<'summary' | 'qris' | 'done'>('summary');
@@ -135,7 +142,43 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       const res = await fetch('/api/products', { credentials: 'same-origin' });
       const data = (await res.json()) as { ok?: boolean; products?: PublicProduct[] };
       if (data.ok && Array.isArray(data.products)) {
-        setProducts(data.products);
+        const fetched = data.products;
+        setProducts(fetched);
+        const byId = new Map(fetched.map((p) => [p.id, p]));
+        if (!cartHydratedRef.current) {
+          const stored = readStoredCart();
+          const hydrated: CartEntry[] = [];
+          for (const item of stored) {
+            const prod = byId.get(item.productId);
+            if (!prod) continue;
+            if (prod.deliveryType === 'unique_stock' && prod.availableStock <= 0) continue;
+            const maxQty =
+              prod.deliveryType === 'reusable_link' ? 1 : Math.min(20, prod.availableStock);
+            hydrated.push({
+              product: prod,
+              quantity: Math.min(maxQty, Math.max(1, item.quantity)),
+            });
+          }
+          cartHydratedRef.current = true;
+          setCart(hydrated);
+          setCartHydrated(true);
+        } else {
+          setCart((prev) =>
+            prev
+              .map((entry) => {
+                const prod = byId.get(entry.product.id);
+                if (!prod) return null;
+                if (prod.deliveryType === 'unique_stock' && prod.availableStock <= 0) return null;
+                const maxQty =
+                  prod.deliveryType === 'reusable_link' ? 1 : Math.min(20, prod.availableStock);
+                return {
+                  product: prod,
+                  quantity: Math.min(maxQty, Math.max(1, entry.quantity)),
+                };
+              })
+              .filter((x): x is CartEntry => x !== null),
+          );
+        }
       }
     } finally {
       setLoadingProducts(false);
@@ -159,6 +202,38 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
   useEffect(() => {
     void fetchProducts();
   }, [fetchProducts]);
+
+  // Persist cart to localStorage once hydrated so `/` and `/produk/[slug]` stay in sync
+  useEffect(() => {
+    if (!cartHydrated) return;
+    writeStoredCart(cart.map((c) => ({ productId: c.product.id, quantity: c.quantity })));
+  }, [cart, cartHydrated]);
+
+  // Handle `/?checkout=1` or `/?cart=1` deep links from `/produk/[slug]` or post-login return
+  useEffect(() => {
+    if (!cartHydrated || urlActionHandledRef.current || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const wantsCheckout = params.get('checkout') === '1';
+    const wantsCart = params.get('cart') === '1';
+    if (!wantsCheckout && !wantsCart) return;
+
+    urlActionHandledRef.current = true;
+    window.history.replaceState({}, '', '/');
+
+    if (wantsCheckout && cart.length > 0) {
+      if (!user) {
+        setLoginOpen(true);
+      } else {
+        setCheckoutStep('summary');
+        setCheckoutError('');
+        setQrisStatusMsg(null);
+        setActiveOrder(null);
+        setCheckoutOpen(true);
+      }
+    } else if (wantsCart) {
+      setCartOpen(true);
+    }
+  }, [cartHydrated, cart.length, user]);
 
   // Countdown tick while QRIS modal is active
   useEffect(() => {
@@ -193,11 +268,23 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
     return () => clearInterval(poll);
   }, [checkoutOpen, checkoutStep, activeOrder, fetchProducts, fetchOrders]);
 
-  const categories = useMemo(() => {
-    const set = new Set<string>(['Semua']);
-    for (const p of products) set.add(p.category || 'Digital');
-    return Array.from(set);
+  const categoryOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of products) {
+      const cat = p.category || 'Digital';
+      counts.set(cat, (counts.get(cat) ?? 0) + 1);
+    }
+    return [
+      { name: 'Semua', count: products.length },
+      ...Array.from(counts.entries()).map(([name, count]) => ({ name, count })),
+    ];
   }, [products]);
+
+  const cartQtyMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const entry of cart) map.set(entry.product.id, entry.quantity);
+    return map;
+  }, [cart]);
 
   const filteredProducts = useMemo(() => {
     const tokens = search
@@ -205,14 +292,24 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       .toLowerCase()
       .split(/\s+/)
       .filter(Boolean);
-    return products.filter((p) => {
-      const catOk = selectedCategory === 'Semua' || p.category === selectedCategory;
+    const matches = products.filter((p) => {
+      const catOk = selectedCategory === 'Semua' || (p.category || 'Digital') === selectedCategory;
       if (!catOk) return false;
+      if (inStockOnly && p.deliveryType === 'unique_stock' && p.availableStock <= 0) {
+        return false;
+      }
       if (tokens.length === 0) return true;
       const haystack = `${p.name} ${p.description} ${p.category} ${p.price}`.toLowerCase();
       return tokens.every((token) => haystack.includes(token));
     });
-  }, [products, selectedCategory, search]);
+    if (sortBy === 'price_asc') {
+      return [...matches].sort((a, b) => a.price - b.price);
+    }
+    if (sortBy === 'price_desc') {
+      return [...matches].sort((a, b) => b.price - a.price);
+    }
+    return matches;
+  }, [products, selectedCategory, inStockOnly, search, sortBy]);
 
   const cartCount = cart.reduce((acc, item) => acc + item.quantity, 0);
   const subtotal = cart.reduce((acc, item) => acc + item.product.price * item.quantity, 0);
@@ -237,7 +334,8 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
     setCart((prev) => {
       const idx = prev.findIndex((c) => c.product.id === product.id);
       if (idx >= 0) {
-        const maxQty = product.deliveryType === 'reusable_link' ? 1 : product.availableStock;
+        const maxQty =
+          product.deliveryType === 'reusable_link' ? 1 : Math.min(20, product.availableStock);
         const nextQty = Math.min(maxQty, prev[idx].quantity + 1);
         return prev.map((c, i) => (i === idx ? { ...c, quantity: nextQty } : c));
       }
@@ -259,7 +357,9 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
         .map((entry) => {
           if (entry.product.id !== productId) return entry;
           const maxQty =
-            entry.product.deliveryType === 'reusable_link' ? 1 : entry.product.availableStock;
+            entry.product.deliveryType === 'reusable_link'
+              ? 1
+              : Math.min(20, entry.product.availableStock);
           const next = entry.quantity + delta;
           if (next <= 0) return null;
           return { ...entry, quantity: Math.min(maxQty, next) };
@@ -273,11 +373,12 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
     setLoginBusy(true);
     setLoginError('');
     try {
+      const callbackURL = cart.length > 0 ? '/?checkout=1' : '/';
       const res = await fetch('/api/auth/sign-in/social', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
-        body: JSON.stringify({ provider: 'google', callbackURL: '/' }),
+        body: JSON.stringify({ provider: 'google', callbackURL }),
       });
       const data = (await res.json()) as {
         url?: string;
@@ -358,6 +459,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       }
       setActiveOrder({ ...data.order, items: [], deliveries: [] });
       setCart([]);
+      writeStoredCart([]);
       setAppliedCoupon(null);
       setCouponInput('');
       setQrisStatusMsg(null);
@@ -598,22 +700,22 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       </header>
 
       {/* Main Catalog Area */}
-      <main className={`mx-auto w-full max-w-5xl flex-1 px-4 py-7 sm:px-6 sm:py-10 ${cartCount > 0 ? 'pb-28' : ''}`}>
-        {/* Minimal Catalog Header + Instant Live Search */}
-        <div className="th-fade-up mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <main className={`mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-9 ${cartCount > 0 ? 'pb-28' : ''}`}>
+        {/* Catalog Header + Instant Live Search */}
+        <div className="th-fade-up mb-5 flex flex-col gap-3.5 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Katalog Digital</h1>
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Katalog Produk</h1>
             {config.tagline && (
               <p className="mt-1 text-sm text-base-content/65">{config.tagline}</p>
             )}
           </div>
 
-          <label className="input input-sm flex w-full items-center gap-2 border-base-300 bg-base-100 sm:w-72">
+          <label className="input input-sm flex w-full items-center gap-2 rounded-xl border-base-300 bg-base-100 sm:w-80">
             <IconSearch size={16} stroke={1.75} className="shrink-0 opacity-50" aria-hidden="true" />
             <input
               type="text"
               inputMode="search"
-              placeholder="Cari produk..."
+              placeholder="Cari produk atau kategori..."
               aria-label="Cari produk secara langsung"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -632,86 +734,141 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
           </label>
         </div>
 
-        {/* Category Pills */}
-        {categories.length > 1 && (
-          <div className="th-scroll-pills mb-4 flex gap-1.5 overflow-x-auto pb-1">
-            {categories.map((cat) => (
+        {/* Discovery Bar: Category Pills with Counts + Stock Filter + Sort */}
+        {!loadingProducts && products.length > 0 && (
+          <div className="mb-5 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="th-scroll-pills flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+              {categoryOptions.map((cat) => {
+                const active = selectedCategory === cat.name;
+                return (
+                  <button
+                    key={cat.name}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat.name)}
+                    className={`btn btn-xs h-8 shrink-0 gap-1.5 rounded-full px-3.5 text-xs font-medium ${
+                      active
+                        ? 'btn-primary'
+                        : 'btn-ghost border border-base-300 bg-base-100 text-base-content/75 hover:border-base-content/25'
+                    }`}
+                  >
+                    <span>{cat.name}</span>
+                    <span
+                      className={`tabular-nums text-[11px] ${
+                        active ? 'text-primary-content/80' : 'text-base-content/45'
+                      }`}
+                    >
+                      {cat.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex shrink-0 items-center justify-between gap-2 sm:justify-end">
               <button
-                key={cat}
                 type="button"
-                onClick={() => setSelectedCategory(cat)}
-                className={`btn btn-xs shrink-0 rounded-full px-3.5 ${
-                  selectedCategory === cat
-                    ? 'btn-primary'
-                    : 'btn-ghost border border-base-300 bg-base-100 text-base-content/75'
+                onClick={() => setInStockOnly((v) => !v)}
+                aria-pressed={inStockOnly}
+                className={`btn btn-xs h-8 gap-1.5 rounded-full px-3 text-xs font-medium ${
+                  inStockOnly
+                    ? 'border border-primary/40 bg-primary/10 text-primary hover:bg-primary/15'
+                    : 'btn-ghost border border-base-300 bg-base-100 text-base-content/70'
                 }`}
               >
-                {cat}
+                {inStockOnly && <IconCheck size={13} stroke={2.2} aria-hidden="true" />}
+                <span>Tersedia</span>
               </button>
-            ))}
+
+              <label className="flex items-center gap-1.5 rounded-full border border-base-300 bg-base-100 pl-2.5 pr-1.5 text-xs text-base-content/70">
+                <IconArrowsSort size={14} stroke={1.75} className="shrink-0 opacity-60" aria-hidden="true" />
+                <select
+                  aria-label="Urutkan produk"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as 'newest' | 'price_asc' | 'price_desc')}
+                  className="select select-ghost select-xs h-7 min-h-0 border-0 bg-transparent pl-0 pr-6 text-xs font-medium text-base-content focus:outline-none"
+                >
+                  <option value="newest">Terbaru</option>
+                  <option value="price_asc">Termurah</option>
+                  <option value="price_desc">Termahal</option>
+                </select>
+              </label>
+            </div>
           </div>
         )}
 
-        {/* Instant Search Result Indicator */}
-        {search.trim() && !loadingProducts && (
-          <div className="mb-4 flex items-center justify-between text-xs text-base-content/65">
+        {/* Active Search / Filter Indicator */}
+        {(search.trim() || inStockOnly || selectedCategory !== 'Semua') && !loadingProducts && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-base-content/65">
             <span>
-              Ditemukan <strong className="text-base-content">{filteredProducts.length}</strong> produk untuk{' '}
-              <span className="font-semibold text-base-content">&ldquo;{search.trim()}&rdquo;</span>
-              {selectedCategory !== 'Semua' ? ` di kategori ${selectedCategory}` : ''}
+              Menampilkan <strong className="text-base-content tabular-nums">{filteredProducts.length}</strong> produk
+              {search.trim() ? (
+                <>
+                  {' '}untuk <span className="font-semibold text-base-content">&ldquo;{search.trim()}&rdquo;</span>
+                </>
+              ) : null}
+              {selectedCategory !== 'Semua' ? ` · ${selectedCategory}` : ''}
+              {inStockOnly ? ' · Stok tersedia' : ''}
             </span>
             <button
               type="button"
               onClick={() => {
                 setSearch('');
                 setSelectedCategory('Semua');
+                setInStockOnly(false);
+                setSortBy('newest');
               }}
               className="link link-primary font-medium"
             >
-              Reset
+              Reset filter
             </button>
           </div>
         )}
 
         {/* Product Grid */}
         {loadingProducts ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="skeleton h-60 w-full rounded-box" />
+          <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <div
+                key={i}
+                className="overflow-hidden rounded-2xl border border-base-300 bg-base-100"
+              >
+                <div className="skeleton aspect-[16/10] w-full rounded-none" />
+                <div className="space-y-2.5 p-3.5 sm:p-4">
+                  <div className="skeleton h-3 w-16" />
+                  <div className="skeleton h-4 w-4/5" />
+                  <div className="skeleton h-5 w-24 pt-1" />
+                  <div className="skeleton h-8 w-full rounded-lg" />
+                </div>
+              </div>
             ))}
           </div>
         ) : filteredProducts.length === 0 ? (
-          <div className="th-fade-up rounded-box border border-base-300 bg-base-100 px-6 py-14 text-center">
+          <div className="th-fade-up rounded-2xl border border-base-300 bg-base-100 px-6 py-14 text-center">
             <p className="text-base font-semibold">
-              {search.trim() ? 'Produk tidak ditemukan' : 'Belum ada produk'}
+              {search.trim() || inStockOnly || selectedCategory !== 'Semua'
+                ? 'Produk tidak ditemukan'
+                : 'Belum ada produk'}
             </p>
             <p className="mt-1.5 text-sm text-base-content/60">
-              {search.trim()
-                ? 'Coba kata kunci lain atau pilih kategori Semua.'
+              {search.trim() || inStockOnly || selectedCategory !== 'Semua'
+                ? 'Coba ubah kata kunci atau reset filter yang aktif.'
                 : isAdmin
                   ? 'Tambahkan produk melalui Panel Admin.'
                   : 'Belum ada produk yang tersedia saat ini.'}
             </p>
-            {search.trim() ? (
+            {search.trim() || inStockOnly || selectedCategory !== 'Semua' ? (
               <div className="mt-4 flex flex-wrap justify-center gap-2">
-                {selectedCategory !== 'Semua' && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedCategory('Semua')}
-                    className="btn btn-primary btn-sm"
-                  >
-                    Cari di Semua Kategori
-                  </button>
-                )}
                 <button
                   type="button"
                   onClick={() => {
                     setSearch('');
                     setSelectedCategory('Semua');
+                    setInStockOnly(false);
+                    setSortBy('newest');
                   }}
-                  className="btn btn-ghost btn-sm border border-base-300"
+                  className="btn btn-primary btn-sm"
                 >
-                  Reset Pencarian
+                  Tampilkan Semua Produk
                 </button>
               </div>
             ) : (
@@ -724,67 +881,120 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
             {filteredProducts.map((product, index) => {
               const outOfStock =
                 product.deliveryType === 'unique_stock' && product.availableStock <= 0;
               const justAdded = justAddedId === product.id;
+              const inCartQty = cartQtyMap.get(product.id) ?? 0;
+              const detailHref = `/produk/${product.slug}`;
+
               return (
                 <article
                   key={product.id}
                   style={{ '--stagger-i': index } as React.CSSProperties}
-                  className="th-fade-up th-card card border border-base-300 bg-base-100 hover:border-primary/40 hover:shadow-sm"
+                  className="th-fade-up th-card group flex flex-col overflow-hidden rounded-2xl border border-base-300 bg-base-100 transition-all hover:border-primary/40 hover:shadow-md"
                 >
-                  {product.imageUrl ? (
-                    <figure className="h-42 overflow-hidden bg-base-200">
+                  {/* Visual Media Link -> /produk/[slug] */}
+                  <a
+                    href={detailHref}
+                    className="relative block aspect-[16/10] overflow-hidden bg-base-200/70"
+                    aria-label={`Lihat detail ${product.name}`}
+                  >
+                    {product.imageUrl ? (
                       <img
                         src={product.imageUrl}
                         alt={product.name}
                         loading="lazy"
-                        className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
+                        className={`h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04] ${
+                          outOfStock ? 'opacity-60 grayscale-[35%]' : ''
+                        }`}
                       />
-                    </figure>
-                  ) : (
-                    <div className="flex h-28 items-center justify-between border-b border-base-300/70 bg-base-200/70 px-5">
-                      <span className="text-xs font-semibold tracking-wide text-base-content/55 uppercase">
-                        {product.category}
-                      </span>
-                      <span className="flex size-10 items-center justify-center rounded-xl bg-primary/12 text-sm font-bold text-primary">
-                        {product.name.slice(0, 2).toUpperCase()}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="card-body flex flex-col gap-2 p-5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-medium text-base-content/55">
-                        {product.category}
-                      </span>
-                      {product.deliveryType === 'reusable_link' ? (
-                        <span className="badge badge-success badge-soft badge-xs">Instan</span>
-                      ) : outOfStock ? (
-                        <span className="badge badge-error badge-soft badge-xs">Habis</span>
-                      ) : (
-                        <span className="badge badge-success badge-soft badge-xs tabular-nums">
-                          Stok {product.availableStock}
+                    ) : (
+                      <div className="flex h-full w-full flex-col justify-between bg-gradient-to-br from-base-200 via-base-200/70 to-primary/10 p-3.5 sm:p-4">
+                        <span className="text-[10px] font-semibold tracking-wider text-base-content/45 uppercase">
+                          {product.category}
                         </span>
-                      )}
-                    </div>
+                        <div className="flex items-end justify-between">
+                          <span className="flex size-10 items-center justify-center rounded-xl border border-base-300/70 bg-base-100/90 text-sm font-bold text-primary shadow-xs sm:size-11 sm:text-base">
+                            {product.name.slice(0, 2).toUpperCase()}
+                          </span>
+                          <span className="hidden text-[11px] font-medium text-base-content/50 group-hover:text-primary sm:inline">
+                            Lihat detail →
+                          </span>
+                        </div>
+                      </div>
+                    )}
 
-                    <h2 className="line-clamp-1 text-[15px] font-bold tracking-tight">
-                      {product.name}
+                    {/* Top-right Stock Pill */}
+                    <span
+                      className={`absolute top-2 right-2 rounded-full px-2 py-0.5 text-[10px] font-semibold shadow-xs backdrop-blur-sm tabular-nums sm:top-2.5 sm:right-2.5 sm:px-2.5 sm:text-[11px] ${
+                        outOfStock
+                          ? 'bg-error/90 text-error-content'
+                          : product.deliveryType === 'reusable_link'
+                            ? 'bg-base-100/90 text-success'
+                            : 'bg-base-100/90 text-base-content'
+                      }`}
+                    >
+                      {outOfStock
+                        ? 'Habis'
+                        : product.deliveryType === 'reusable_link'
+                          ? 'Instan'
+                          : `Stok ${product.availableStock}`}
+                    </span>
+
+                    {/* Top-left In-Cart Indicator */}
+                    {inCartQty > 0 && (
+                      <span className="absolute top-2 left-2 rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold text-primary-content shadow-xs tabular-nums sm:top-2.5 sm:left-2.5">
+                        {inCartQty} di keranjang
+                      </span>
+                    )}
+                  </a>
+
+                  {/* Card Details & Actions */}
+                  <div className="flex flex-1 flex-col p-3 sm:p-4">
+                    <span className="truncate text-[10.5px] font-medium text-base-content/55 sm:text-[11px]">
+                      {product.category}
+                    </span>
+
+                    <h2 className="mt-0.5">
+                      <a
+                        href={detailHref}
+                        className="line-clamp-2 text-[13.5px] font-semibold leading-snug tracking-tight transition-colors group-hover:text-primary sm:line-clamp-1 sm:text-[15px]"
+                      >
+                        {product.name}
+                      </a>
                     </h2>
+
                     {product.description && (
-                      <p className="line-clamp-2 text-xs leading-relaxed text-base-content/65">
+                      <p className="mt-1 hidden text-xs leading-relaxed text-base-content/60 sm:line-clamp-2">
                         {product.description}
                       </p>
                     )}
 
-                    <div className="mt-auto flex items-center justify-between gap-2 border-t border-base-300/60 pt-3.5">
-                      <div className="text-base font-bold tracking-tight text-primary tabular-nums">
-                        {formatRp(product.price)}
+                    <div className="mt-auto pt-2.5 sm:pt-3.5">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-sm font-bold tracking-tight text-primary tabular-nums sm:text-base">
+                          {formatRp(product.price)}
+                        </span>
+                        <a
+                          href={detailHref}
+                          className="hidden text-[11px] font-medium text-base-content/55 transition-colors hover:text-primary sm:inline"
+                        >
+                          Detail
+                        </a>
                       </div>
-                      <div className="flex items-center gap-1.5">
+
+                      <div className="mt-2 flex items-center gap-1.5 sm:mt-2.5">
+                        <button
+                          type="button"
+                          disabled={outOfStock}
+                          onClick={() => addToCart(product, true)}
+                          className="btn btn-primary btn-xs sm:btn-sm flex-1 gap-1 px-2 sm:px-3"
+                        >
+                          <IconBolt size={14} stroke={1.9} aria-hidden="true" />
+                          <span>{outOfStock ? 'Habis' : 'Beli'}</span>
+                        </button>
                         <span
                           className="tooltip tooltip-top"
                           data-tip={justAdded ? 'Ditambahkan!' : 'Tambah ke keranjang'}
@@ -794,26 +1004,17 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                             disabled={outOfStock}
                             onClick={() => addToCart(product, false)}
                             aria-label={`Tambah ${product.name} ke keranjang`}
-                            className={`btn btn-sm btn-square border-base-300 ${
+                            className={`btn btn-xs sm:btn-sm btn-square border-base-300 ${
                               justAdded ? 'btn-success text-success-content' : 'btn-outline'
                             }`}
                           >
                             {justAdded ? (
-                              <IconCheck size={16} stroke={2} className="th-pop" aria-hidden="true" />
+                              <IconCheck size={15} stroke={2.2} className="th-pop" aria-hidden="true" />
                             ) : (
-                              <IconShoppingCartPlus size={16} stroke={1.75} aria-hidden="true" />
+                              <IconShoppingCartPlus size={15} stroke={1.75} aria-hidden="true" />
                             )}
                           </button>
                         </span>
-                        <button
-                          type="button"
-                          disabled={outOfStock}
-                          onClick={() => addToCart(product, true)}
-                          className="btn btn-primary btn-sm gap-1 px-3.5"
-                        >
-                          <IconBolt size={15} stroke={1.75} aria-hidden="true" />
-                          <span>Beli</span>
-                        </button>
                       </div>
                     </div>
                   </div>

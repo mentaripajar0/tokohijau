@@ -125,6 +125,16 @@ describe('TokoHijau API & Admin Security Boundary', () => {
     });
     expect(resOrders.status).toBe(401);
   });
+
+  it('returns 404 on GET /api/products/:slug when DB is absent or product not found', async () => {
+    const res = await app.fetch(
+      new Request('https://tokohijau.test/api/products/produk-tidak-ada'),
+      { env: dummyEnv, user: null, isAdmin: false },
+    );
+    expect(res.status).toBe(404);
+    const body = (await res.json()) as { error?: { code?: string; message?: string } };
+    expect(body.error?.code).toBe('NOT_FOUND');
+  });
 });
 
 describe('Multi-Admin Allowlist & URL Sanitization', () => {

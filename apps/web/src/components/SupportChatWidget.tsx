@@ -44,6 +44,12 @@ interface Props {
   orders: OrderSummary[];
   onEnsureOrders: () => void;
   onRequireLogin: () => void;
+  prefillRequest?: {
+    key: number;
+    subject: string;
+    category?: 'pembayaran' | 'produk' | 'lainnya';
+  } | null;
+  bottomOffsetClass?: string;
 }
 
 const CATEGORY_LABELS: Record<SupportTicket['category'], string> = {
@@ -76,6 +82,8 @@ export default function SupportChatWidget({
   orders,
   onEnsureOrders,
   onRequireLogin,
+  prefillRequest,
+  bottomOffsetClass,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<'list' | 'create' | 'chat'>('list');
@@ -102,6 +110,7 @@ export default function SupportChatWidget({
   const [error, setError] = useState('');
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const prevMsgCountRef = useRef(0);
+  const lastPrefillKeyRef = useRef<number | null>(null);
 
   const fetchTickets = useCallback(async (silent = false) => {
     if (!user) return;
@@ -323,6 +332,26 @@ export default function SupportChatWidget({
     }
   };
 
+  // Handle external prefill trigger (e.g., "Tanya Admin" from product detail page)
+  useEffect(() => {
+    if (!prefillRequest || prefillRequest.key === lastPrefillKeyRef.current) return;
+    lastPrefillKeyRef.current = prefillRequest.key;
+    if (!user) {
+      onRequireLogin();
+      return;
+    }
+    setError('');
+    setSubject(prefillRequest.subject.slice(0, 120));
+    setCategory(prefillRequest.category ?? 'produk');
+    setInvoiceCode('');
+    setInitialMessage('');
+    setActiveTicket(null);
+    setView('create');
+    setOpen(true);
+    onEnsureOrders();
+    void fetchTickets(true);
+  }, [prefillRequest, user, onRequireLogin, onEnsureOrders, fetchTickets]);
+
   const modalTitle =
     view === 'create'
       ? 'Buat Tiket Bantuan'
@@ -344,7 +373,7 @@ export default function SupportChatWidget({
       {/* Floating Support Chat Button (automatically lifts above floating cart bar) */}
       <div
         className={`fixed right-4 z-30 transition-all duration-200 sm:right-6 ${
-          cartCount > 0 ? 'bottom-22' : 'bottom-5'
+          bottomOffsetClass ?? (cartCount > 0 ? 'bottom-22' : 'bottom-5')
         }`}
       >
         <span className="tooltip tooltip-left" data-tip="Bantuan Admin">

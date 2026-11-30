@@ -147,6 +147,49 @@ export function createApiApp() {
     return c.json({ ok: true, products: list });
   });
 
+  app.get('/products/:slug', async (c) => {
+    const env = c.env?.env;
+    if (!env?.DB) {
+      return c.json({ error: { code: 'NOT_FOUND', message: 'Produk tidak ditemukan.' } }, 404);
+    }
+    const slug = c.req.param('slug').trim();
+    await releaseExpiredOrders(env);
+    const db = createDb(env.DB);
+    const rows = await db
+      .select()
+      .from(products)
+      .where(and(eq(products.slug, slug), eq(products.isActive, true)))
+      .limit(1);
+    const p = rows[0];
+    if (!p) {
+      return c.json({ error: { code: 'NOT_FOUND', message: 'Produk tidak ditemukan.' } }, 404);
+    }
+
+    let availableStock = -1;
+    if (p.deliveryType === 'unique_stock') {
+      const [cnt] = await db
+        .select({ count: sql<number>`count(*)` })
+        .from(productStocks)
+        .where(and(eq(productStocks.productId, p.id), eq(productStocks.status, 'available')));
+      availableStock = Number(cnt?.count ?? 0);
+    }
+
+    const item: PublicProduct = {
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      description: p.description,
+      category: p.category,
+      price: p.price,
+      imageUrl: p.imageUrl ?? null,
+      deliveryType: p.deliveryType as 'unique_stock' | 'reusable_link',
+      availableStock,
+      isActive: p.isActive,
+    };
+
+    return c.json({ ok: true, product: item });
+  });
+
   // ==========================================
   // Payhook QRIS Webhook (HMAC-SHA256 Verified)
   // ==========================================
