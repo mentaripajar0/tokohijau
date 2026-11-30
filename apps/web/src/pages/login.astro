@@ -1,11 +1,11 @@
 ---
+import ThemeToggle from '../components/ThemeToggle';
 import StoreLayout from '../layouts/StoreLayout.astro';
 import { isGoogleAuthConfigured } from '../server/auth';
 
 const user = Astro.locals.user;
 const isAdmin = Astro.locals.isAdmin;
 const rawNext = Astro.url.searchParams.get('next') ?? '/';
-// Prevent open redirect: only allow relative internal paths starting with single '/'
 const safeNext = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/';
 
 if (user) {
@@ -19,26 +19,30 @@ const googleReady = isGoogleAuthConfigured(Astro.locals.runtime?.env);
 ---
 
 <StoreLayout title="Masuk — TokoHijau">
-  <div class="flex min-h-screen items-center justify-center px-4 py-12">
-    <div class="card w-full max-w-md border border-base-300 bg-base-100 shadow-sm">
-      <div class="card-body p-6 sm:p-8">
+  <div class="relative flex min-h-screen items-center justify-center px-4 py-12">
+    <div class="absolute right-4 top-4">
+      <ThemeToggle client:load />
+    </div>
+
+    <div class="card w-full max-w-sm border border-base-300 bg-base-100 shadow-sm">
+      <div class="card-body p-6 sm:p-7">
         <div class="flex items-center gap-2.5">
           <span class="flex size-9 items-center justify-center rounded-lg bg-primary text-sm font-extrabold text-primary-content">
             TH
           </span>
           <div>
             <h1 class="text-lg font-bold tracking-tight">Masuk ke TokoHijau</h1>
-            <p class="text-xs text-base-content/60">Autentikasi aman melalui Google SSO</p>
+            <p class="text-xs text-base-content/60">Autentikasi aman via Google SSO</p>
           </div>
         </div>
 
-        <p class="mt-4 text-sm text-base-content/75">
-          Gunakan akun Google Anda agar riwayat pesanan, file, dan kode lisensi digital tersimpan aman di akun Anda.
+        <p class="mt-4 text-sm leading-relaxed text-base-content/70">
+          Gunakan akun Google Anda agar riwayat pesanan dan produk digital tersimpan aman.
         </p>
 
         {!googleReady && (
           <div class="alert alert-warning mt-4 text-xs">
-            <span>Google SSO sedang dalam tahap konfigurasi oleh admin server.</span>
+            <span>Google SSO sedang dikonfigurasi oleh admin server.</span>
           </div>
         )}
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PublicProduct, SessionUser, StorePublicConfig } from '../types';
+import ThemeToggle from './ThemeToggle';
 
 interface CartEntry {
   product: PublicProduct;
@@ -73,6 +74,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
 
   const [cart, setCart] = useState<CartEntry[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
+  const [justAddedId, setJustAddedId] = useState<string | null>(null);
 
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [checkoutStep, setCheckoutStep] = useState<'summary' | 'qris' | 'done'>('summary');
@@ -96,7 +98,10 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [notifyingAdmin, setNotifyingAdmin] = useState(false);
-  const [qrisStatusMsg, setQrisStatusMsg] = useState<{ type: 'info' | 'success' | 'error'; text: string } | null>(null);
+  const [qrisStatusMsg, setQrisStatusMsg] = useState<{
+    type: 'info' | 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   const fetchProducts = useCallback(async () => {
     setLoadingProducts(true);
@@ -186,6 +191,18 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
   const discountAmount = appliedCoupon?.discountAmount ?? 0;
   const estimatedTotal = Math.max(0, subtotal - discountAmount);
 
+  const openCheckoutFlow = () => {
+    if (!user) {
+      setLoginOpen(true);
+      return;
+    }
+    setCheckoutStep('summary');
+    setCheckoutError('');
+    setQrisStatusMsg(null);
+    setActiveOrder(null);
+    setCheckoutOpen(true);
+  };
+
   const addToCart = (product: PublicProduct, openCheckoutImmediately = false) => {
     if (product.deliveryType === 'unique_stock' && product.availableStock <= 0) return;
 
@@ -201,14 +218,10 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
     setAppliedCoupon(null);
 
     if (openCheckoutImmediately) {
-      if (!user) {
-        setLoginOpen(true);
-        return;
-      }
-      setCheckoutStep('summary');
-      setCheckoutError('');
-      setActiveOrder(null);
-      setCheckoutOpen(true);
+      openCheckoutFlow();
+    } else {
+      setJustAddedId(product.id);
+      setTimeout(() => setJustAddedId((cur) => (cur === product.id ? null : cur)), 1200);
     }
   };
 
@@ -238,7 +251,11 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
         credentials: 'same-origin',
         body: JSON.stringify({ provider: 'google', callbackURL: '/' }),
       });
-      const data = (await res.json()) as { url?: string; error?: { message?: string }; message?: string };
+      const data = (await res.json()) as {
+        url?: string;
+        error?: { message?: string };
+        message?: string;
+      };
       if (data.url) {
         window.location.href = data.url;
         return;
@@ -315,6 +332,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       setCart([]);
       setAppliedCoupon(null);
       setCouponInput('');
+      setQrisStatusMsg(null);
       setCheckoutStep('qris');
       void fetchProducts();
     } catch (err) {
@@ -399,7 +417,9 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       }
       setQrisStatusMsg({
         type: 'success',
-        text: data.message ?? 'Notifikasi terkirim ke Telegram admin! Layar ini akan otomatis lunas begitu dikonfirmasi.',
+        text:
+          data.message ??
+          'Notifikasi terkirim ke Telegram admin. Layar ini akan otomatis lunas begitu dikonfirmasi.',
       });
     } catch {
       setQrisStatusMsg({ type: 'error', text: 'Gagal menghubungi server.' });
@@ -416,24 +436,18 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
 
   return (
     <div className="flex min-h-screen flex-col">
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-30 border-b border-base-300 bg-base-100/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+      {/* Clean 1-Line Sticky Navbar */}
+      <header className="sticky top-0 z-30 border-b border-base-300 bg-base-100/90 backdrop-blur-md">
+        <div className="mx-auto flex h-15 max-w-5xl items-center justify-between gap-2 px-4 sm:px-6">
           <a href="/" className="flex items-center gap-2.5">
             <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-xs font-extrabold text-primary-content">
               TH
             </span>
-            <span className="text-base font-bold tracking-tight">{config.storeName}</span>
+            <span className="text-[15px] font-bold tracking-tight">{config.storeName}</span>
           </a>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setFaqOpen(true)}
-              className="btn btn-ghost btn-sm hidden text-xs sm:inline-flex"
-            >
-              Bantuan
-            </button>
+          <div className="flex items-center gap-1 sm:gap-1.5">
+            <ThemeToggle />
 
             {user && (
               <button
@@ -442,31 +456,32 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                   setOrdersOpen(true);
                   void fetchOrders();
                 }}
-                className="btn btn-ghost btn-sm text-xs"
+                className="btn btn-ghost btn-sm text-xs font-medium"
               >
-                Pesanan Saya
+                Pesanan
               </button>
             )}
 
             {isAdmin && (
-              <a href="/admin" className="btn btn-outline btn-primary btn-sm text-xs">
-                Panel Admin
+              <a href="/admin" className="btn btn-ghost btn-sm text-xs font-semibold text-primary">
+                Admin
               </a>
             )}
 
             <button
               type="button"
               onClick={() => setCartOpen(true)}
-              className="btn btn-ghost btn-sm relative"
+              className="btn btn-ghost btn-sm btn-square relative"
               aria-label="Keranjang belanja"
+              title="Keranjang"
             >
-              <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg className="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="8" cy="21" r="1" />
                 <circle cx="19" cy="21" r="1" />
                 <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
               </svg>
               {cartCount > 0 && (
-                <span className="badge badge-primary badge-xs absolute -right-1 -top-1">
+                <span className="badge badge-primary badge-xs absolute -right-0.5 -top-0.5 tabular-nums">
                   {cartCount}
                 </span>
               )}
@@ -474,11 +489,16 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
 
             {user ? (
               <div className="dropdown dropdown-end">
-                <button type="button" tabIndex={0} className="btn btn-ghost btn-sm gap-2">
+                <button
+                  type="button"
+                  tabIndex={0}
+                  className="btn btn-ghost btn-sm gap-2 px-2"
+                  aria-label="Menu akun"
+                >
                   <span className="flex size-7 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
                     {user.name.slice(0, 1).toUpperCase()}
                   </span>
-                  <span className="hidden max-w-28 truncate text-xs font-medium sm:inline">
+                  <span className="hidden max-w-24 truncate text-xs font-medium sm:inline">
                     {user.name}
                   </span>
                 </button>
@@ -486,7 +506,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                   tabIndex={0}
                   className="menu dropdown-content z-40 mt-2 w-56 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
                 >
-                  <li className="menu-title px-2 py-1 text-[11px]">{user.email}</li>
+                  <li className="menu-title px-2.5 py-1 text-[11px]">{user.email}</li>
                   <li>
                     <button
                       type="button"
@@ -498,12 +518,17 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                       Pesanan Saya
                     </button>
                   </li>
+                  <li>
+                    <button type="button" onClick={() => setFaqOpen(true)}>
+                      Bantuan &amp; FAQ
+                    </button>
+                  </li>
                   {isAdmin && (
                     <li>
-                      <a href="/admin">Buka Panel Admin</a>
+                      <a href="/admin">Panel Admin</a>
                     </li>
                   )}
-                  <li>
+                  <li className="mt-1 border-t border-base-300 pt-1">
                     <button type="button" onClick={handleSignOut} className="text-error">
                       Keluar
                     </button>
@@ -516,85 +541,95 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                 onClick={() => setLoginOpen(true)}
                 className="btn btn-primary btn-sm text-xs"
               >
-                Masuk Google
+                Masuk
               </button>
             )}
           </div>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      {/* Main Catalog Area */}
+      <main className={`mx-auto w-full max-w-5xl flex-1 px-4 py-7 sm:px-6 sm:py-10 ${cartCount > 0 ? 'pb-28' : ''}`}>
+        {/* Minimal Catalog Header + Search */}
+        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Katalog Digital</h1>
-            <p className="mt-1 text-sm text-base-content/70">{config.tagline}</p>
+            <p className="mt-1 text-sm text-base-content/65">{config.tagline}</p>
           </div>
 
-          <label className="input input-sm flex w-full items-center gap-2 border-base-300 bg-base-100 sm:w-72">
-            <svg className="size-4 opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <label className="input input-sm flex w-full items-center gap-2 border-base-300 bg-base-100 sm:w-68">
+            <svg className="size-4 opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <circle cx="11" cy="11" r="8" />
               <path d="m21 21-4.3-4.3" />
             </svg>
             <input
               type="search"
-              placeholder="Cari produk digital..."
+              placeholder="Cari produk..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="grow"
+              className="grow text-sm"
             />
           </label>
         </div>
 
-        {/* Category Filter */}
-        <div className="mb-6 flex flex-wrap gap-2">
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setSelectedCategory(cat)}
-              className={`btn btn-xs ${
-                selectedCategory === cat ? 'btn-primary' : 'btn-ghost border border-base-300 bg-base-100'
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
+        {/* Category Pills */}
+        {categories.length > 1 && (
+          <div className="mb-6 flex gap-1.5 overflow-x-auto pb-1">
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSelectedCategory(cat)}
+                className={`btn btn-xs shrink-0 rounded-full px-3.5 ${
+                  selectedCategory === cat
+                    ? 'btn-primary'
+                    : 'btn-ghost border border-base-300 bg-base-100 text-base-content/75'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Product Grid */}
         {loadingProducts ? (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="skeleton h-64 w-full rounded-box" />
+              <div key={i} className="skeleton h-60 w-full rounded-box" />
             ))}
           </div>
         ) : filteredProducts.length === 0 ? (
-          <div className="rounded-box border border-base-300 bg-base-100 p-12 text-center">
-            <p className="text-base font-semibold">Belum ada produk yang tersedia</p>
-            <p className="mt-1 text-sm text-base-content/60">
-              {isAdmin
-                ? 'Tambahkan produk pertama Anda melalui Panel Admin → Produk & Stok.'
-                : 'Produk digital baru akan segera hadir di sini.'}
+          <div className="rounded-box border border-base-300 bg-base-100 px-6 py-14 text-center">
+            <p className="text-base font-semibold">
+              {search.trim() ? 'Produk tidak ditemukan' : 'Belum ada produk tersedia'}
             </p>
-            {isAdmin && (
-              <a href="/admin/produk" className="btn btn-primary btn-sm mt-4">
-                + Tambah Produk di Admin
+            <p className="mt-1.5 text-sm text-base-content/60">
+              {search.trim()
+                ? 'Coba kata kunci lain atau pilih kategori Semua.'
+                : isAdmin
+                  ? 'Tambahkan produk pertama Anda melalui Panel Admin.'
+                  : 'Produk digital baru akan segera hadir di sini.'}
+            </p>
+            {isAdmin && !search.trim() && (
+              <a href="/admin/produk" className="btn btn-primary btn-sm mt-5">
+                + Tambah Produk
               </a>
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {filteredProducts.map((product) => {
               const outOfStock =
                 product.deliveryType === 'unique_stock' && product.availableStock <= 0;
+              const justAdded = justAddedId === product.id;
               return (
                 <article
                   key={product.id}
-                  className="card border border-base-300 bg-base-100 transition-shadow hover:shadow-md"
+                  className="card border border-base-300 bg-base-100 transition-all duration-150 hover:border-primary/40 hover:shadow-sm"
                 >
                   {product.imageUrl ? (
-                    <figure className="h-44 bg-base-200">
+                    <figure className="h-42 overflow-hidden bg-base-200">
                       <img
                         src={product.imageUrl}
                         alt={product.name}
@@ -603,50 +638,69 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                       />
                     </figure>
                   ) : (
-                    <div className="flex h-36 items-center justify-center bg-gradient-to-br from-primary/10 to-accent/15">
-                      <span className="text-xs font-bold uppercase tracking-wider text-primary">
+                    <div className="flex h-28 items-center justify-between border-b border-base-300/70 bg-base-200/70 px-5">
+                      <span className="text-xs font-semibold tracking-wide text-base-content/55 uppercase">
                         {product.category}
+                      </span>
+                      <span className="flex size-10 items-center justify-center rounded-xl bg-primary/12 text-sm font-bold text-primary">
+                        {product.name.slice(0, 2).toUpperCase()}
                       </span>
                     </div>
                   )}
 
-                  <div className="card-body p-5">
+                  <div className="card-body gap-2 p-5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="badge badge-ghost badge-xs">{product.category}</span>
+                      <span className="text-[11px] font-medium text-base-content/55">
+                        {product.category}
+                      </span>
                       {product.deliveryType === 'reusable_link' ? (
-                        <span className="badge badge-success badge-soft badge-xs">Akses Instan</span>
+                        <span className="badge badge-success badge-soft badge-xs">Instan</span>
                       ) : outOfStock ? (
-                        <span className="badge badge-error badge-soft badge-xs">Stok Habis</span>
+                        <span className="badge badge-error badge-soft badge-xs">Habis</span>
                       ) : (
-                        <span className="badge badge-success badge-soft badge-xs">
+                        <span className="badge badge-success badge-soft badge-xs tabular-nums">
                           Stok {product.availableStock}
                         </span>
                       )}
                     </div>
 
-                    <h2 className="mt-1 line-clamp-1 text-base font-bold">{product.name}</h2>
-                    <p className="line-clamp-2 min-h-10 text-xs leading-relaxed text-base-content/70">
-                      {product.description || 'Produk digital otomatis dikirim setelah pembayaran QRIS terkonfirmasi.'}
+                    <h2 className="line-clamp-1 text-[15px] font-bold tracking-tight">
+                      {product.name}
+                    </h2>
+                    <p className="line-clamp-2 min-h-9 text-xs leading-relaxed text-base-content/65">
+                      {product.description || 'Otomatis terkirim ke akun Anda setelah pembayaran QRIS lunas.'}
                     </p>
 
-                    <div className="mt-3 flex items-center justify-between border-t border-base-200 pt-3">
-                      <div className="text-base font-extrabold text-primary">
+                    <div className="mt-2 flex items-center justify-between gap-2 border-t border-base-300/60 pt-3.5">
+                      <div className="text-base font-bold tracking-tight text-primary tabular-nums">
                         {formatRp(product.price)}
                       </div>
-                      <div className="flex gap-1.5">
+                      <div className="flex items-center gap-1.5">
                         <button
                           type="button"
                           disabled={outOfStock}
                           onClick={() => addToCart(product, false)}
-                          className="btn btn-outline btn-xs border-base-300"
+                          aria-label={`Tambah ${product.name} ke keranjang`}
+                          title="Tambah ke keranjang"
+                          className={`btn btn-sm btn-square border-base-300 ${
+                            justAdded ? 'btn-success text-success-content' : 'btn-outline'
+                          }`}
                         >
-                          + Keranjang
+                          {justAdded ? (
+                            <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                              <path d="M20 6 9 17l-5-5" />
+                            </svg>
+                          ) : (
+                            <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                              <path d="M12 5v14M5 12h14" />
+                            </svg>
+                          )}
                         </button>
                         <button
                           type="button"
                           disabled={outOfStock}
                           onClick={() => addToCart(product, true)}
-                          className="btn btn-primary btn-xs"
+                          className="btn btn-primary btn-sm px-4"
                         >
                           Beli
                         </button>
@@ -660,19 +714,49 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
         )}
       </main>
 
-      {/* Footer */}
-      <footer className="mt-12 border-t border-base-300 bg-base-100">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs text-base-content/60 sm:flex-row sm:px-6">
-          <div>
-            <span className="font-semibold text-base-content">{config.storeName}</span> — Pembayaran QRIS Otomatis
-          </div>
-          <div className="flex items-center gap-4">
-            <button type="button" onClick={() => setFaqOpen(true)} className="link link-hover">
-              Bantuan &amp; FAQ
+      {/* Floating Bottom Cart Bar (Effortless 1-Tap Checkout on Mobile & Desktop) */}
+      {cartCount > 0 && !checkoutOpen && !cartOpen && (
+        <div className="fixed inset-x-0 bottom-4 z-30 px-4">
+          <div className="mx-auto flex max-w-lg items-center justify-between gap-3 rounded-2xl border border-base-300 bg-base-100/95 px-4 py-3 shadow-lg backdrop-blur-md">
+            <button
+              type="button"
+              onClick={() => setCartOpen(true)}
+              className="flex flex-col text-left"
+            >
+              <span className="text-[11px] font-medium text-base-content/60">
+                {cartCount} item di keranjang · Lihat detail
+              </span>
+              <span className="text-sm font-bold text-primary tabular-nums">
+                {formatRp(subtotal)}
+              </span>
             </button>
-            <a href="/privasi" className="link link-hover">Privasi</a>
-            <a href="/syarat" className="link link-hover">Syarat</a>
-            {config.supportEmail && <span>{config.supportEmail}</span>}
+            <button
+              type="button"
+              onClick={openCheckoutFlow}
+              className="btn btn-primary btn-sm px-5"
+            >
+              Checkout →
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Clean Minimal Footer */}
+      <footer className="mt-10 border-t border-base-300 bg-base-100">
+        <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs text-base-content/60 sm:flex-row sm:px-6">
+          <div>
+            <span className="font-semibold text-base-content">{config.storeName}</span> · Produk Digital Otomatis via QRIS
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <button type="button" onClick={() => setFaqOpen(true)} className="link link-hover">
+              Bantuan
+            </button>
+            <a href="/privasi" className="link link-hover">
+              Privasi
+            </a>
+            <a href="/syarat" className="link link-hover">
+              Syarat
+            </a>
           </div>
         </div>
       </footer>
@@ -680,7 +764,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       {/* Cart Modal */}
       {cartOpen && (
         <dialog open className="modal modal-open modal-bottom sm:modal-middle">
-          <div className="modal-box max-w-md p-6">
+          <div className="modal-box max-w-md border border-base-300 p-6">
             <button
               type="button"
               onClick={() => setCartOpen(false)}
@@ -689,9 +773,9 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             >
               ✕
             </button>
-            <h2 className="text-lg font-bold">Keranjang ({cartCount})</h2>
+            <h2 className="text-lg font-bold tracking-tight">Keranjang ({cartCount})</h2>
             {cart.length === 0 ? (
-              <p className="py-8 text-center text-sm text-base-content/60">
+              <p className="py-10 text-center text-sm text-base-content/60">
                 Keranjang masih kosong.
               </p>
             ) : (
@@ -699,11 +783,13 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                 {cart.map((entry) => (
                   <div
                     key={entry.product.id}
-                    className="flex items-center justify-between gap-3 rounded-box border border-base-300 p-3"
+                    className="flex items-center justify-between gap-3 rounded-box border border-base-300 bg-base-200/50 p-3"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-semibold">{entry.product.name}</div>
-                      <div className="text-xs text-primary">{formatRp(entry.product.price)}</div>
+                      <div className="text-xs font-medium text-primary tabular-nums">
+                        {formatRp(entry.product.price)}
+                      </div>
                     </div>
                     <div className="join">
                       <button
@@ -713,7 +799,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                       >
                         -
                       </button>
-                      <span className="btn btn-xs join-item no-animation pointer-events-none">
+                      <span className="btn btn-xs join-item no-animation pointer-events-none tabular-nums">
                         {entry.quantity}
                       </span>
                       <button
@@ -729,21 +815,14 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
 
                 <div className="flex items-center justify-between border-t border-base-300 pt-3 text-sm font-bold">
                   <span>Subtotal</span>
-                  <span className="text-primary">{formatRp(subtotal)}</span>
+                  <span className="text-primary tabular-nums">{formatRp(subtotal)}</span>
                 </div>
 
                 <button
                   type="button"
                   onClick={() => {
                     setCartOpen(false);
-                    if (!user) {
-                      setLoginOpen(true);
-                      return;
-                    }
-                    setCheckoutStep('summary');
-                    setCheckoutError('');
-                    setActiveOrder(null);
-                    setCheckoutOpen(true);
+                    openCheckoutFlow();
                   }}
                   className="btn btn-primary w-full"
                 >
@@ -759,7 +838,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       {/* 3-Step Checkout & QRIS Modal */}
       {checkoutOpen && (
         <dialog open className="modal modal-open modal-bottom sm:modal-middle">
-          <div className="modal-box max-w-lg p-6">
+          <div className="modal-box max-w-lg border border-base-300 p-6">
             <button
               type="button"
               onClick={() => setCheckoutOpen(false)}
@@ -768,7 +847,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             >
               ✕
             </button>
-            <h3 className="text-lg font-bold tracking-tight">Detail &amp; Checkout</h3>
+            <h3 className="text-lg font-bold tracking-tight">Checkout &amp; QRIS</h3>
 
             <ul className="steps steps-horizontal my-4 w-full text-xs">
               <li className="step step-primary font-medium">Ringkasan</li>
@@ -788,14 +867,16 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                   </div>
                 )}
 
-                <div className="rounded-box bg-base-200 p-3">
+                <div className="rounded-box bg-base-200 p-3.5">
                   <ul className="divide-y divide-base-300 text-sm">
                     {cart.map((c) => (
-                      <li key={c.product.id} className="flex justify-between py-2">
+                      <li key={c.product.id} className="flex justify-between py-2 first:pt-0 last:pb-0">
                         <span>
-                          {c.product.name} <span className="text-xs opacity-60">x{c.quantity}</span>
+                          {c.product.name} <span className="text-xs opacity-60">×{c.quantity}</span>
                         </span>
-                        <span className="font-semibold">{formatRp(c.product.price * c.quantity)}</span>
+                        <span className="font-semibold tabular-nums">
+                          {formatRp(c.product.price * c.quantity)}
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -818,33 +899,33 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                       Pakai
                     </button>
                   </div>
-                  {couponError && <p className="mt-1 text-xs text-error">{couponError}</p>}
+                  {couponError && <p className="mt-1.5 text-xs text-error">{couponError}</p>}
                   {appliedCoupon && (
-                    <p className="mt-1 text-xs text-success">
+                    <p className="mt-1.5 text-xs text-success">
                       Kupon <strong>{appliedCoupon.code}</strong> aktif (-{formatRp(appliedCoupon.discountAmount)})
                     </p>
                   )}
                 </div>
 
-                <div className="rounded-box border border-base-300 p-3 text-sm">
+                <div className="rounded-box border border-base-300 p-3.5 text-sm">
                   <div className="flex justify-between text-base-content/70">
                     <span>Subtotal</span>
-                    <span>{formatRp(subtotal)}</span>
+                    <span className="tabular-nums">{formatRp(subtotal)}</span>
                   </div>
                   {discountAmount > 0 && (
                     <div className="mt-1 flex justify-between text-success">
                       <span>Diskon Kupon</span>
-                      <span>-{formatRp(discountAmount)}</span>
+                      <span className="tabular-nums">-{formatRp(discountAmount)}</span>
                     </div>
                   )}
                   <div className="mt-1 flex justify-between text-xs text-base-content/60">
                     <span>Kode Unik QRIS</span>
-                    <span>Ditambahkan otomatis (+Rp 1..999)</span>
+                    <span>Otomatis (+Rp 1..999)</span>
                   </div>
                   <div className="divider my-2" />
                   <div className="flex justify-between text-base font-bold">
                     <span>Estimasi Bayar</span>
-                    <span className="text-primary">{formatRp(estimatedTotal)}</span>
+                    <span className="text-primary tabular-nums">{formatRp(estimatedTotal)}</span>
                   </div>
                 </div>
 
@@ -863,9 +944,9 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
 
             {checkoutStep === 'qris' && activeOrder && (
               <div className="space-y-4 text-center">
-                <div className="flex items-center justify-between rounded-box bg-base-200 px-3 py-2 text-xs">
+                <div className="flex items-center justify-between rounded-box bg-base-200 px-3.5 py-2 text-xs">
                   <span className="font-mono font-semibold">{activeOrder.invoiceCode}</span>
-                  <span className="badge badge-warning badge-sm font-mono">
+                  <span className="badge badge-warning badge-sm font-mono tabular-nums">
                     Sisa {formatCountdown(activeOrder.expiresAt, nowSec)}
                   </span>
                 </div>
@@ -876,24 +957,27 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                   </div>
                 ) : (
                   <>
-                    <div className="mx-auto w-56 rounded-box border border-base-300 bg-white p-3">
+                    {/* Dedicated white quiet-zone container so QR scans reliably even in Dark Mode */}
+                    <div className="mx-auto w-56 rounded-2xl border border-base-300 bg-white p-3.5 shadow-xs">
                       {activeOrder.qrisSvg ? (
                         <div
                           className="w-full [&>svg]:h-auto [&>svg]:w-full"
                           dangerouslySetInnerHTML={{ __html: activeOrder.qrisSvg }}
                         />
                       ) : (
-                        <div className="py-16 text-xs text-base-content/60">Memuat QRIS...</div>
+                        <div className="py-16 text-xs text-slate-500">Memuat QRIS...</div>
                       )}
                     </div>
 
-                    <div className="rounded-box border border-primary/30 bg-primary/5 p-3">
-                      <div className="text-xs text-base-content/70">Total Bayar Tepat (termasuk kode unik +{activeOrder.uniqueCode})</div>
-                      <div className="mt-0.5 text-2xl font-extrabold text-primary">
+                    <div className="rounded-box border border-primary/30 bg-primary/8 p-3.5">
+                      <div className="text-xs text-base-content/70">
+                        Total Bayar Tepat (termasuk kode unik +{activeOrder.uniqueCode})
+                      </div>
+                      <div className="mt-0.5 text-2xl font-extrabold text-primary tabular-nums">
                         {formatRp(activeOrder.totalAmount)}
                       </div>
                       <p className="mt-1 text-[11px] text-base-content/65">
-                        Pindai QRIS di atas dengan DANA, GoPay, OVO, ShopeePay, atau Mobile Banking. Status terverifikasi otomatis!
+                        Pindai dengan DANA, GoPay, OVO, ShopeePay, atau Mobile Banking.
                       </p>
                     </div>
 
@@ -904,7 +988,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
 
                     {qrisStatusMsg && (
                       <div
-                        className={`alert py-2 text-left text-xs ${
+                        className={`alert py-2.5 text-left text-xs ${
                           qrisStatusMsg.type === 'success'
                             ? 'alert-success'
                             : qrisStatusMsg.type === 'error'
@@ -966,10 +1050,10 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                   {activeOrder.deliveries.map((del) => (
                     <div
                       key={del.id}
-                      className="rounded-box border border-base-300 bg-base-200 p-3"
+                      className="rounded-box border border-base-300 bg-base-200 p-3.5"
                     >
                       <div className="text-xs font-semibold">{del.productName}</div>
-                      <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg bg-base-100 px-2.5 py-2">
+                      <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg bg-base-100 px-3 py-2">
                         <code className="truncate text-xs">{del.content}</code>
                         <button
                           type="button"
@@ -999,7 +1083,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       {/* Orders Modal */}
       {ordersOpen && (
         <dialog open className="modal modal-open modal-bottom sm:modal-middle">
-          <div className="modal-box max-w-lg p-6">
+          <div className="modal-box max-w-lg border border-base-300 p-6">
             <button
               type="button"
               onClick={() => setOrdersOpen(false)}
@@ -1010,28 +1094,28 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             </button>
             <h3 className="text-lg font-bold tracking-tight">Pesanan Saya</h3>
             <p className="text-xs text-base-content/60">
-              File &amp; kode produk digital yang sudah Anda beli
+              Riwayat file &amp; kode produk digital Anda
             </p>
 
             <div className="mt-4 max-h-96 space-y-3 overflow-y-auto pr-1">
               {loadingOrders ? (
-                <div className="py-8 text-center">
+                <div className="py-10 text-center">
                   <span className="loading loading-spinner loading-md text-primary" />
                 </div>
               ) : orders.length === 0 ? (
-                <p className="py-8 text-center text-sm text-base-content/60">
+                <p className="py-10 text-center text-sm text-base-content/60">
                   Belum ada riwayat pesanan.
                 </p>
               ) : (
                 orders.map((ord) => (
-                  <div key={ord.id} className="rounded-box border border-base-300 p-3.5">
+                  <div key={ord.id} className="rounded-box border border-base-300 bg-base-200/40 p-3.5">
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <div className="font-mono text-xs font-semibold">{ord.invoiceCode}</div>
                         <div className="text-[11px] text-base-content/55">{formatDate(ord.createdAt)}</div>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold">{formatRp(ord.totalAmount)}</span>
+                        <span className="text-sm font-bold tabular-nums">{formatRp(ord.totalAmount)}</span>
                         <span
                           className={`badge badge-sm badge-soft ${
                             ord.status === 'paid'
@@ -1053,7 +1137,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                     </div>
 
                     <div className="mt-2 text-xs text-base-content/75">
-                      {ord.items.map((it) => `${it.productName} (x${it.quantity})`).join(', ')}
+                      {ord.items.map((it) => `${it.productName} (×${it.quantity})`).join(', ')}
                     </div>
 
                     {ord.status === 'pending' && ord.qrisSvg && (
@@ -1062,6 +1146,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                         onClick={() => {
                           setOrdersOpen(false);
                           setActiveOrder(ord);
+                          setQrisStatusMsg(null);
                           setCheckoutStep('qris');
                           setCheckoutOpen(true);
                         }}
@@ -1076,7 +1161,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                         {ord.deliveries.map((del) => (
                           <div
                             key={del.id}
-                            className="flex items-center justify-between gap-2 rounded-lg bg-base-200 px-2.5 py-1.5"
+                            className="flex items-center justify-between gap-2 rounded-lg border border-base-300 bg-base-100 px-2.5 py-1.5"
                           >
                             <span className="truncate font-mono text-xs">{del.content}</span>
                             <button
@@ -1102,7 +1187,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       {/* Login Modal */}
       {loginOpen && (
         <dialog open className="modal modal-open modal-bottom sm:modal-middle">
-          <div className="modal-box max-w-sm p-6">
+          <div className="modal-box max-w-sm border border-base-300 p-6">
             <button
               type="button"
               onClick={() => setLoginOpen(false)}
@@ -1114,11 +1199,11 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             <h3 className="text-lg font-bold tracking-tight">Masuk ke {config.storeName}</h3>
             <div className="mt-4 space-y-4">
               <p className="text-sm text-base-content/70">
-                Gunakan akun Google agar riwayat file dan lisensi digital tersimpan aman di akun Anda.
+                Masuk pakai akun Google agar riwayat file dan kode lisensi Anda tersimpan aman.
               </p>
               {!config.googleAuthConfigured && (
                 <div className="alert alert-warning text-xs">
-                  <span>Google SSO sedang dalam konfigurasi oleh admin server.</span>
+                  <span>Google SSO sedang dikonfigurasi oleh admin server.</span>
                 </div>
               )}
               {loginError && <div className="alert alert-error text-xs">{loginError}</div>}
@@ -1131,7 +1216,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                 {loginBusy ? 'Mengarahkan ke Google...' : 'Lanjutkan dengan Google'}
               </button>
               <p className="text-center text-xs text-base-content/50">
-                Tanpa password tambahan — aman &amp; cepat.
+                Tanpa password tambahan — cepat &amp; aman.
               </p>
             </div>
           </div>
@@ -1142,7 +1227,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       {/* FAQ Modal */}
       {faqOpen && (
         <dialog open className="modal modal-open modal-bottom sm:modal-middle">
-          <div className="modal-box max-w-lg p-6">
+          <div className="modal-box max-w-lg border border-base-300 p-6">
             <button
               type="button"
               onClick={() => setFaqOpen(false)}
@@ -1153,43 +1238,43 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             </button>
             <h3 className="text-lg font-bold tracking-tight">Bantuan Singkat</h3>
             <div className="mt-4 space-y-2">
-              <div className="collapse collapse-arrow border border-base-300 bg-base-100">
+              <div className="collapse collapse-arrow border border-base-300 bg-base-200/40">
                 <input type="radio" name="tokohijau-faq" defaultChecked />
                 <div className="collapse-title py-3 text-sm font-semibold">
                   Bagaimana cara membeli produk?
                 </div>
                 <div className="collapse-content text-xs leading-relaxed text-base-content/75">
                   <p>
-                    Masuk dengan Google, pilih produk lalu klik Beli, pindai kode QRIS dengan e-wallet atau mobile banking sesuai nominal tepat, dan file/kode langsung muncul begitu pembayaran terkonfirmasi.
+                    Masuk dengan Google, klik Beli pada produk pilihan Anda, pindai QRIS sesuai nominal tepat, dan file/kode langsung tersedia begitu pembayaran terkonfirmasi.
                   </p>
                 </div>
               </div>
-              <div className="collapse collapse-arrow border border-base-300 bg-base-100">
+              <div className="collapse collapse-arrow border border-base-300 bg-base-200/40">
                 <input type="radio" name="tokohijau-faq" />
                 <div className="collapse-title py-3 text-sm font-semibold">
                   Berapa lama batas waktu pembayaran QRIS?
                 </div>
                 <div className="collapse-content text-xs leading-relaxed text-base-content/75">
                   <p>
-                    Setiap transaksi QRIS berlaku selama 15 menit. Jika melewati batas waktu, stok otomatis dilepas dan Anda cukup membuat pesanan baru.
+                    Setiap transaksi QRIS berlaku selama 15 menit. Jika sudah bayar tetapi status belum berubah, gunakan tombol &ldquo;Cek Status Sekarang&rdquo; atau &ldquo;Sudah Bayar? Minta Cek Admin&rdquo;.
                   </p>
                 </div>
               </div>
-              <div className="collapse collapse-arrow border border-base-300 bg-base-100">
+              <div className="collapse collapse-arrow border border-base-300 bg-base-200/40">
                 <input type="radio" name="tokohijau-faq" />
                 <div className="collapse-title py-3 text-sm font-semibold">
-                  Di mana file atau kode saya tersimpan?
+                  Di mana produk yang sudah dibeli tersimpan?
                 </div>
                 <div className="collapse-content text-xs leading-relaxed text-base-content/75">
                   <p>
-                    Buka menu Pesanan Saya di bagian atas halaman. Semua file dan kode yang sudah lunas tersimpan terenkripsi dan bisa diakses kapan saja dari akun Google Anda.
+                    Buka menu Pesanan di bar atas kapan saja. Semua kode dan link tersimpan aman terenkripsi di akun Google Anda.
                   </p>
                 </div>
               </div>
-              <div className="collapse collapse-arrow border border-base-300 bg-base-100">
+              <div className="collapse collapse-arrow border border-base-300 bg-base-200/40">
                 <input type="radio" name="tokohijau-faq" />
                 <div className="collapse-title py-3 text-sm font-semibold">
-                  Bagaimana jika butuh bantuan?
+                  Butuh bantuan lebih lanjut?
                 </div>
                 <div className="collapse-content text-xs leading-relaxed text-base-content/75">
                   <p>

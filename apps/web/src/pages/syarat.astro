@@ -1,4 +1,5 @@
 ---
+import ThemeToggle from '../components/ThemeToggle';
 import StoreLayout from '../layouts/StoreLayout.astro';
 import { getPublicStoreConfig } from '../server/settings';
 
@@ -6,8 +7,11 @@ const config = await getPublicStoreConfig(Astro.locals.runtime?.env);
 ---
 
 <StoreLayout title={`Syarat & Ketentuan — ${config.storeName}`}>
-  <div class="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-    <a href="/" class="btn btn-ghost btn-xs mb-6">← Kembali ke {config.storeName}</a>
+  <div class="mx-auto max-w-3xl px-4 py-10 sm:px-6">
+    <div class="mb-6 flex items-center justify-between">
+      <a href="/" class="btn btn-ghost btn-xs">← Kembali ke {config.storeName}</a>
+      <ThemeToggle client:load />
+    </div>
     <article class="rounded-box border border-base-300 bg-base-100 p-6 sm:p-8 space-y-4 text-sm leading-relaxed">
       <h1 class="text-2xl font-bold tracking-tight">Syarat &amp; Ketentuan</h1>
       <p class="text-xs text-base-content/60">Berlaku untuk {config.storeName}</p>
@@ -19,7 +23,7 @@ const config = await getPublicStoreConfig(Astro.locals.runtime?.env);
 
       <h2 class="text-base font-bold pt-2">2. Pengiriman Produk Digital</h2>
       <p>
-        Produk digital (kode lisensi, voucher, atau tautan file) akan otomatis tersedia pada halaman <strong>Pesanan Saya</strong> segera setelah pembayaran terkonfirmasi lunas.
+        Produk digital (kode lisensi, voucher, atau tautan file) akan otomatis tersedia pada halaman <strong>Pesanan</strong> segera setelah pembayaran terkonfirmasi lunas.
       </p>
 
       <h2 class="text-base font-bold pt-2">3. Kebijakan Pengembalian</h2>

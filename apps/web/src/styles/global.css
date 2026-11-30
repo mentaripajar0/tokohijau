@@ -6,28 +6,62 @@
   default: true;
   color-scheme: light;
   --color-base-100: oklch(100% 0 0);
-  --color-base-200: oklch(98% 0.004 247);
-  --color-base-300: oklch(93% 0.008 247);
-  --color-base-content: oklch(21% 0.034 264);
-  --color-primary: oklch(59.6% 0.145 163.2);
-  --color-primary-content: oklch(98% 0.01 163);
-  --color-secondary: oklch(44% 0.04 257);
-  --color-secondary-content: oklch(98% 0.005 257);
-  --color-accent: oklch(69.6% 0.17 162.48);
-  --color-accent-content: oklch(18% 0.04 163);
-  --color-neutral: oklch(25% 0.03 260);
-  --color-neutral-content: oklch(98% 0.005 260);
-  --color-info: oklch(62% 0.16 245);
-  --color-info-content: oklch(98% 0.01 245);
-  --color-success: oklch(60% 0.15 155);
-  --color-success-content: oklch(98% 0.01 155);
-  --color-warning: oklch(78% 0.16 75);
-  --color-warning-content: oklch(22% 0.05 75);
-  --color-error: oklch(58% 0.21 25);
-  --color-error-content: oklch(98% 0.01 25);
-  --radius-selector: 0.5rem;
-  --radius-field: 0.5rem;
-  --radius-box: 0.75rem;
+  --color-base-200: oklch(97.6% 0.003 248);
+  --color-base-300: oklch(91.5% 0.007 248);
+  --color-base-content: oklch(22% 0.022 258);
+  --color-primary: oklch(57.5% 0.145 162);
+  --color-primary-content: oklch(99% 0.005 162);
+  --color-secondary: oklch(46% 0.025 256);
+  --color-secondary-content: oklch(99% 0.004 256);
+  --color-accent: oklch(67% 0.145 162);
+  --color-accent-content: oklch(16% 0.03 162);
+  --color-neutral: oklch(25% 0.022 258);
+  --color-neutral-content: oklch(98% 0.004 258);
+  --color-info: oklch(60% 0.15 245);
+  --color-info-content: oklch(99% 0.005 245);
+  --color-success: oklch(58% 0.145 156);
+  --color-success-content: oklch(99% 0.005 156);
+  --color-warning: oklch(76% 0.15 76);
+  --color-warning-content: oklch(22% 0.04 76);
+  --color-error: oklch(58% 0.2 25);
+  --color-error-content: oklch(99% 0.005 25);
+  --radius-selector: 0.625rem;
+  --radius-field: 0.625rem;
+  --radius-box: 0.875rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@plugin "daisyui/theme" {
+  name: "tokohijau-dark";
+  prefersdark: true;
+  color-scheme: dark;
+  --color-base-100: oklch(21.5% 0.013 255);
+  --color-base-200: oklch(17.2% 0.011 255);
+  --color-base-300: oklch(29.5% 0.015 255);
+  --color-base-content: oklch(93.5% 0.007 250);
+  --color-primary: oklch(68% 0.145 162);
+  --color-primary-content: oklch(15% 0.03 162);
+  --color-secondary: oklch(66% 0.018 255);
+  --color-secondary-content: oklch(15% 0.015 255);
+  --color-accent: oklch(73% 0.14 162);
+  --color-accent-content: oklch(15% 0.03 162);
+  --color-neutral: oklch(27.5% 0.015 255);
+  --color-neutral-content: oklch(94% 0.006 250);
+  --color-info: oklch(68% 0.14 242);
+  --color-info-content: oklch(15% 0.025 242);
+  --color-success: oklch(68% 0.145 158);
+  --color-success-content: oklch(15% 0.03 158);
+  --color-warning: oklch(80% 0.14 78);
+  --color-warning-content: oklch(18% 0.04 78);
+  --color-error: oklch(66% 0.19 24);
+  --color-error-content: oklch(15% 0.03 24);
+  --radius-selector: 0.625rem;
+  --radius-field: 0.625rem;
+  --radius-box: 0.875rem;
   --size-selector: 0.25rem;
   --size-field: 0.25rem;
   --border: 1px;
@@ -36,5 +70,15 @@
 }
 
 html {
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }

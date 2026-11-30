@@ -95,25 +95,30 @@ export default function AdminDashboard() {
       )}
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-box border border-base-300 bg-base-100 p-4">
-          <div className="text-xs text-base-content/60">Total Omzet Lunas</div>
-          <div className="mt-1 text-2xl font-extrabold text-primary">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <div className="rounded-box border border-base-300 bg-base-100 p-4 sm:p-5">
+          <div className="text-xs font-medium text-base-content/60">Total Omzet</div>
+          <div className="mt-1.5 text-xl font-extrabold tracking-tight text-primary tabular-nums sm:text-2xl">
             {formatRp(data.stats.totalRevenue)}
           </div>
         </div>
-        <div className="rounded-box border border-base-300 bg-base-100 p-4">
-          <div className="text-xs text-base-content/60">Pesanan Lunas</div>
-          <div className="mt-1 text-2xl font-extrabold">{data.stats.paidOrders}</div>
+        <div className="rounded-box border border-base-300 bg-base-100 p-4 sm:p-5">
+          <div className="text-xs font-medium text-base-content/60">Pesanan Lunas</div>
+          <div className="mt-1.5 text-xl font-extrabold tracking-tight tabular-nums sm:text-2xl">
+            {data.stats.paidOrders}
+          </div>
         </div>
-        <div className="rounded-box border border-base-300 bg-base-100 p-4">
-          <div className="text-xs text-base-content/60">Menunggu Pembayaran</div>
-          <div className="mt-1 text-2xl font-extrabold text-warning">{data.stats.pendingOrders}</div>
+        <div className="rounded-box border border-base-300 bg-base-100 p-4 sm:p-5">
+          <div className="text-xs font-medium text-base-content/60">Menunggu Bayar</div>
+          <div className="mt-1.5 text-xl font-extrabold tracking-tight text-warning tabular-nums sm:text-2xl">
+            {data.stats.pendingOrders}
+          </div>
         </div>
-        <div className="rounded-box border border-base-300 bg-base-100 p-4">
-          <div className="text-xs text-base-content/60">Produk Aktif</div>
-          <div className="mt-1 text-2xl font-extrabold">
-            {data.stats.activeProducts} / {data.stats.totalProducts}
+        <div className="rounded-box border border-base-300 bg-base-100 p-4 sm:p-5">
+          <div className="text-xs font-medium text-base-content/60">Produk Aktif</div>
+          <div className="mt-1.5 text-xl font-extrabold tracking-tight tabular-nums sm:text-2xl">
+            {data.stats.activeProducts}{' '}
+            <span className="text-sm font-medium text-base-content/50">/ {data.stats.totalProducts}</span>
           </div>
         </div>
       </div>

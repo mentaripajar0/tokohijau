@@ -182,7 +182,7 @@ export default function AdminSettings() {
       {notice && <div className="alert alert-success text-xs">{notice}</div>}
       {error && <div className="alert alert-error text-xs">{error}</div>}
 
-      <div role="tablist" className="tabs tabs-box bg-base-100 p-1">
+      <div role="tablist" className="tabs tabs-box overflow-x-auto border border-base-300 bg-base-100 p-1">
         {(
           [
             ['umum', 'Umum'],

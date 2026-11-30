@@ -26,50 +26,82 @@ const navItems = [
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
     <title>{title}</title>
+    <script is:inline>
+      (() => {
+        try {
+          const saved = localStorage.getItem('tokohijau-theme');
+          const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          const theme =
+            saved === 'tokohijau-dark' || saved === 'tokohijau'
+              ? saved
+              : prefersDark
+                ? 'tokohijau-dark'
+                : 'tokohijau';
+          document.documentElement.setAttribute('data-theme', theme);
+        } catch {
+          // ignore storage errors
+        }
+      })();
+    </script>
   </head>
-  <body class="min-h-screen bg-base-200 text-base-content antialiased">
+  <body class="min-h-screen bg-base-200 text-base-content antialiased selection:bg-primary/20 selection:text-primary">
     <div class="drawer lg:drawer-open">
       <input id="admin-drawer" type="checkbox" class="drawer-toggle" />
       <div class="drawer-content flex min-h-screen flex-col">
-        <header class="navbar sticky top-0 z-20 border-b border-base-300 bg-base-100 px-4">
+        <header class="navbar sticky top-0 z-20 h-15 border-b border-base-300 bg-base-100/90 px-4 backdrop-blur-md">
           <div class="flex flex-1 items-center gap-2">
             <label for="admin-drawer" class="btn btn-ghost btn-sm btn-square lg:hidden" aria-label="Buka menu">
-              <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
                 <path d="M4 6h16M4 12h16M4 18h16"></path>
               </svg>
             </label>
-            <span class="badge badge-success badge-soft badge-sm font-semibold">Produksi</span>
+            <span class="badge badge-success badge-soft badge-sm font-medium">Produksi</span>
             <a href="/" class="btn btn-ghost btn-xs text-base-content/70">Lihat Toko ↗</a>
           </div>
-          <div class="flex items-center gap-3">
-            <div class="hidden text-right sm:block">
-              <div class="text-xs font-semibold">{user?.name ?? 'Admin'}</div>
-              <div class="text-[11px] text-base-content/60">{user?.email ?? ''}</div>
+          <div class="flex items-center gap-2">
+            <button
+              id="admin-theme-toggle"
+              type="button"
+              aria-label="Ganti tema terang/gelap"
+              title="Ganti tema terang/gelap"
+              class="btn btn-ghost btn-sm btn-square"
+            >
+              <svg id="admin-icon-sun" class="hidden size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="4"></circle>
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+              </svg>
+              <svg id="admin-icon-moon" class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+              </svg>
+            </button>
+            <div class="hidden border-l border-base-300 pl-3 text-right sm:block">
+              <div class="text-xs font-semibold leading-tight">{user?.name ?? 'Admin'}</div>
+              <div class="text-[11px] text-base-content/55">{user?.email ?? ''}</div>
             </div>
             <button
               id="admin-logout-btn"
               type="button"
-              class="btn btn-outline btn-xs border-base-300"
+              class="btn btn-ghost btn-xs text-base-content/75 hover:text-error"
             >
               Keluar
             </button>
           </div>
         </header>
 
-        <main class="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6">
+        <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
           <slot />
         </main>
       </div>
 
       <div class="drawer-side z-30">
         <label for="admin-drawer" aria-label="Tutup menu" class="drawer-overlay"></label>
-        <aside class="flex min-h-full w-64 flex-col border-r border-base-300 bg-base-100">
-          <div class="flex h-16 items-center gap-2.5 border-b border-base-300 px-4">
+        <aside class="flex min-h-full w-60 flex-col border-r border-base-300 bg-base-100">
+          <div class="flex h-15 items-center gap-2.5 border-b border-base-300 px-4">
             <span class="flex size-8 items-center justify-center rounded-lg bg-primary text-xs font-extrabold text-primary-content">
               TH
             </span>
             <div class="leading-tight">
-              <div class="text-sm font-bold">TokoHijau</div>
+              <div class="text-sm font-bold tracking-tight">TokoHijau</div>
               <div class="text-[11px] text-base-content/55">Panel Admin</div>
             </div>
           </div>
@@ -78,15 +110,33 @@ const navItems = [
               <li>
                 <a
                   href={item.href}
-                  class={activeNav === item.key ? 'menu-active font-semibold' : ''}
+                  class={activeNav === item.key ? 'menu-active font-semibold' : 'text-base-content/80'}
                 >
-                  {item.label}
+                  {item.key === 'dashboard' && (
+                    <svg class="size-4 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect width="7" height="9" x="3" y="3" rx="1.5"/><rect width="7" height="5" x="14" y="3" rx="1.5"/><rect width="7" height="9" x="14" y="12" rx="1.5"/><rect width="7" height="5" x="3" y="16" rx="1.5"/></svg>
+                  )}
+                  {item.key === 'produk' && (
+                    <svg class="size-4 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg>
+                  )}
+                  {item.key === 'pesanan' && (
+                    <svg class="size-4 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8M8 11h8M8 15h5"/></svg>
+                  )}
+                  {item.key === 'kupon' && (
+                    <svg class="size-4 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".7" fill="currentColor"/></svg>
+                  )}
+                  {item.key === 'webhook' && (
+                    <svg class="size-4 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                  )}
+                  {item.key === 'pengaturan' && (
+                    <svg class="size-4 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                  )}
+                  <span>{item.label}</span>
                 </a>
               </li>
             ))}
           </ul>
           <div class="border-t border-base-300 p-3">
-            <a href="/" class="btn btn-ghost btn-sm w-full justify-start text-xs">
+            <a href="/" class="btn btn-ghost btn-sm w-full justify-start text-xs text-base-content/75">
               ← Kembali ke Storefront
             </a>
           </div>
@@ -95,10 +145,27 @@ const navItems = [
     </div>
 
     <script is:inline>
-      document.getElementById('admin-logout-btn')?.addEventListener('click', async () => {
-        await fetch('/api/auth/sign-out', { method: 'POST', credentials: 'same-origin' });
-        window.location.href = '/';
-      });
+      (() => {
+        const sun = document.getElementById('admin-icon-sun');
+        const moon = document.getElementById('admin-icon-moon');
+        const syncIcons = () => {
+          const isDark = document.documentElement.getAttribute('data-theme') === 'tokohijau-dark';
+          sun?.classList.toggle('hidden', !isDark);
+          moon?.classList.toggle('hidden', isDark);
+        };
+        syncIcons();
+        document.getElementById('admin-theme-toggle')?.addEventListener('click', () => {
+          const isDark = document.documentElement.getAttribute('data-theme') === 'tokohijau-dark';
+          const next = isDark ? 'tokohijau' : 'tokohijau-dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('tokohijau-theme', next); } catch {}
+          syncIcons();
+        });
+        document.getElementById('admin-logout-btn')?.addEventListener('click', async () => {
+          await fetch('/api/auth/sign-out', { method: 'POST', credentials: 'same-origin' });
+          window.location.href = '/';
+        });
+      })();
     </script>
   </body>
 </html>
