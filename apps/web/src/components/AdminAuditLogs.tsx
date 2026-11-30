@@ -13,13 +13,14 @@ interface AuditLogEntry {
   createdAt: number;
 }
 
-type TargetFilter = 'all' | 'product' | 'product_stock' | 'order' | 'coupon' | 'settings';
+type TargetFilter = 'all' | 'product' | 'product_stock' | 'order' | 'coupon' | 'ticket' | 'settings';
 
 const TARGET_LABELS: Record<string, { label: string; badgeClass: string }> = {
   product: { label: 'Produk', badgeClass: 'badge-primary badge-soft' },
   product_stock: { label: 'Stok', badgeClass: 'badge-info badge-soft' },
   order: { label: 'Pesanan', badgeClass: 'badge-success badge-soft' },
   coupon: { label: 'Kupon', badgeClass: 'badge-warning badge-soft' },
+  ticket: { label: 'Tiket', badgeClass: 'badge-secondary badge-soft' },
   settings: { label: 'Pengaturan', badgeClass: 'badge-neutral badge-soft' },
 };
 
@@ -117,6 +118,7 @@ export default function AdminAuditLogs() {
               { key: 'product_stock', label: 'Stok' },
               { key: 'order', label: 'Pesanan' },
               { key: 'coupon', label: 'Kupon' },
+              { key: 'ticket', label: 'Tiket' },
               { key: 'settings', label: 'Pengaturan' },
             ] as const
           ).map((tab) => (

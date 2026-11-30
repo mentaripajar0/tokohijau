@@ -227,3 +227,46 @@ export const rateLimits = sqliteTable('rate_limits', {
   count: integer('count').notNull(),
   windowStart: integer('window_start').notNull(),
 });
+
+export const supportTickets = sqliteTable(
+  'support_tickets',
+  {
+    id: text('id').primaryKey(),
+    ticketCode: text('ticket_code').notNull().unique(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    userEmail: text('user_email').notNull(),
+    userName: text('user_name').notNull(),
+    subject: text('subject').notNull(),
+    category: text('category').notNull().default('lainnya'), // 'pembayaran' | 'produk' | 'lainnya'
+    invoiceCode: text('invoice_code'),
+    status: text('status').notNull().default('open'), // 'open' | 'closed'
+    lastMessagePreview: text('last_message_preview').notNull().default(''),
+    lastMessageAt: integer('last_message_at').notNull(),
+    unreadByUser: integer('unread_by_user').notNull().default(0),
+    unreadByAdmin: integer('unread_by_admin').notNull().default(0),
+    closedAt: integer('closed_at'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    index('idx_support_tickets_user_updated').on(table.userId, table.lastMessageAt),
+    index('idx_support_tickets_status_updated').on(table.status, table.lastMessageAt),
+  ],
+);
+
+export const supportMessages = sqliteTable(
+  'support_messages',
+  {
+    id: text('id').primaryKey(),
+    ticketId: text('ticket_id')
+      .notNull()
+      .references(() => supportTickets.id, { onDelete: 'cascade' }),
+    senderRole: text('sender_role').notNull(), // 'user' | 'admin'
+    senderName: text('sender_name').notNull(),
+    senderEmail: text('sender_email').notNull(),
+    message: text('message').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [index('idx_support_messages_ticket_created').on(table.ticketId, table.createdAt)],
+);

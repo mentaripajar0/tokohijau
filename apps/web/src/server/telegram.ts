@@ -280,3 +280,58 @@ export async function replyTelegramIdInfo(
       `\nMasukkan angka ini di <b>Panel Admin TokoHijau → Pengaturan → Bot Telegram</b>.`,
   });
 }
+
+export async function sendTelegramSupportTicketAlert(
+  env: CloudflareEnv,
+  info: {
+    type: 'new' | 'reply';
+    ticketCode: string;
+    subject: string;
+    category: string;
+    userName: string;
+    userEmail: string;
+    invoiceCode?: string | null;
+    message: string;
+    adminUrl?: string;
+  },
+): Promise<void> {
+  try {
+    const cfg = await getTelegramConfig(env);
+    if (!cfg.botToken || cfg.chatIds.length === 0) return;
+
+    const preview =
+      info.message.length > 260 ? `${info.message.slice(0, 260)}...` : info.message;
+    const header =
+      info.type === 'new'
+        ? `💬 <b>Tiket Bantuan Baru</b> (<code>${escapeTelegramHtml(info.ticketCode)}</code>)`
+        : `💬 <b>Balasan Tiket</b> (<code>${escapeTelegramHtml(info.ticketCode)}</code>)`;
+
+    const lines = [
+      header,
+      `Subjek: <b>${escapeTelegramHtml(info.subject)}</b>`,
+      `Kategori: ${escapeTelegramHtml(info.category)}`,
+      `Pembeli: ${escapeTelegramHtml(info.userName)} (${escapeTelegramHtml(info.userEmail)})`,
+    ];
+    if (info.invoiceCode) {
+      lines.push(`Invoice: <code>${escapeTelegramHtml(info.invoiceCode)}</code>`);
+    }
+    lines.push('', `Pesan:\n${escapeTelegramHtml(preview)}`);
+    if (info.adminUrl) {
+      lines.push('', `Balas di Admin: ${escapeTelegramHtml(info.adminUrl)}`);
+    }
+
+    const text = lines.join('\n');
+    await Promise.allSettled(
+      cfg.chatIds.map((chatId) =>
+        telegramApiCall(cfg.botToken, 'sendMessage', {
+          chat_id: chatId,
+          text,
+          parse_mode: 'HTML',
+          disable_web_page_preview: true,
+        }),
+      ),
+    );
+  } catch {
+    // Non-fatal: never block customer chat if Telegram API is temporarily unreachable
+  }
+}

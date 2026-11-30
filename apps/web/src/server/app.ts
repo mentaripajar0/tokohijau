@@ -8,6 +8,8 @@ import {
   orders,
   products,
   productStocks,
+  supportMessages,
+  supportTickets,
   webhookLogs,
 } from '../db/schema';
 import type { CloudflareEnv, PublicProduct, SessionUser } from '../types';
@@ -51,6 +53,7 @@ import {
   replyTelegramIdInfo,
   sendTelegramAutoPaidNotice,
   sendTelegramOrderCheckAlert,
+  sendTelegramSupportTicketAlert,
   sendTelegramTestMessage,
   verifyTelegramSecretToken,
 } from './telegram';
@@ -59,12 +62,15 @@ import {
   checkoutSchema,
   createCouponSchema,
   createProductSchema,
+  createTicketMessageSchema,
+  createTicketSchema,
   slugify,
   toggleCouponSchema,
   updateCategoriesSchema,
   updateProductSchema,
   updateSettingsSchema,
   updateStockItemSchema,
+  updateTicketStatusSchema,
   validateCouponRequestSchema,
 } from './validation';
 
@@ -672,6 +678,289 @@ export function createApiApp() {
   });
 
   // ==========================================
+  // Buyer Support Tickets & Chat (Auth Required)
+  // ==========================================
+  const generateTicketCode = () => {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const bytes = crypto.getRandomValues(new Uint8Array(6));
+    const suffix = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+    return `TKT-${suffix}`;
+  };
+
+  app.get('/tickets', async (c) => {
+    const user = c.env?.user ?? null;
+    if (!user) {
+      return c.json({ error: { code: 'UNAUTHORIZED', message: 'Silakan login terlebih dahulu.' } }, 401);
+    }
+
+    const db = createDb(c.env.env.DB);
+    const rows = await db
+      .select()
+      .from(supportTickets)
+      .where(eq(supportTickets.userId, user.id))
+      .orderBy(desc(supportTickets.lastMessageAt))
+      .limit(50);
+
+    const totalUnread = rows.reduce((sum, r) => sum + (r.unreadByUser ?? 0), 0);
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true, tickets: rows, totalUnread });
+  });
+
+  app.post('/tickets', async (c) => {
+    const user = c.env?.user ?? null;
+    if (!user) {
+      return c.json({ error: { code: 'UNAUTHORIZED', message: 'Silakan login terlebih dahulu.' } }, 401);
+    }
+
+    const env = c.env.env;
+    const rl = await checkRateLimit(env, `ticket_create:${user.id}`, 5, 600);
+    if (!rl.allowed) {
+      return c.json(
+        { error: { code: 'RATE_LIMITED', message: 'Terlalu banyak tiket baru. Coba lagi beberapa menit lagi.' } },
+        429,
+      );
+    }
+
+    const body = await c.req.json().catch(() => null);
+    const parsed = createTicketSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json(
+        { error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message ?? 'Data tiket tidak valid.' } },
+        400,
+      );
+    }
+
+    const db = createDb(env.DB);
+    const openRows = await db
+      .select({ id: supportTickets.id })
+      .from(supportTickets)
+      .where(and(eq(supportTickets.userId, user.id), eq(supportTickets.status, 'open')))
+      .limit(5);
+    if (openRows.length >= 5) {
+      return c.json(
+        {
+          error: {
+            code: 'OPEN_TICKET_LIMIT',
+            message: 'Anda sudah memiliki 5 tiket terbuka. Tutup tiket lama terlebih dahulu sebelum membuat baru.',
+          },
+        },
+        429,
+      );
+    }
+
+    // Verify optional invoiceCode belongs to this buyer
+    let verifiedInvoice: string | null = null;
+    const rawInvoice = parsed.data.invoiceCode?.trim();
+    if (rawInvoice) {
+      const owned = await db
+        .select({ invoiceCode: orders.invoiceCode })
+        .from(orders)
+        .where(and(eq(orders.userId, user.id), eq(orders.invoiceCode, rawInvoice)))
+        .limit(1);
+      if (!owned[0]) {
+        return c.json(
+          { error: { code: 'INVALID_INVOICE', message: 'Nomor invoice tidak ditemukan pada akun Anda.' } },
+          400,
+        );
+      }
+      verifiedInvoice = owned[0].invoiceCode;
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    const ticketId = crypto.randomUUID();
+    const ticketCode = generateTicketCode();
+    const preview = parsed.data.message.replace(/\s+/g, ' ').slice(0, 120);
+
+    const newTicket = {
+      id: ticketId,
+      ticketCode,
+      userId: user.id,
+      userEmail: user.email,
+      userName: user.name,
+      subject: parsed.data.subject,
+      category: parsed.data.category,
+      invoiceCode: verifiedInvoice,
+      status: 'open' as const,
+      lastMessagePreview: preview,
+      lastMessageAt: now,
+      unreadByUser: 0,
+      unreadByAdmin: 1,
+      closedAt: null,
+      createdAt: now,
+    };
+
+    const initialMsg = {
+      id: crypto.randomUUID(),
+      ticketId,
+      senderRole: 'user' as const,
+      senderName: user.name,
+      senderEmail: user.email,
+      message: parsed.data.message,
+      createdAt: now,
+    };
+
+    await db.insert(supportTickets).values(newTicket);
+    await db.insert(supportMessages).values(initialMsg);
+
+    const adminUrl = `${(env.APP_URL || new URL(c.req.url).origin).replace(/\/+$/, '')}/admin/tiket`;
+    await sendTelegramSupportTicketAlert(env, {
+      type: 'new',
+      ticketCode,
+      subject: parsed.data.subject,
+      category: parsed.data.category,
+      userName: user.name,
+      userEmail: user.email,
+      invoiceCode: verifiedInvoice,
+      message: parsed.data.message,
+      adminUrl,
+    });
+
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true, ticket: newTicket, message: initialMsg }, 201);
+  });
+
+  app.get('/tickets/:id/messages', async (c) => {
+    const user = c.env?.user ?? null;
+    if (!user) {
+      return c.json({ error: { code: 'UNAUTHORIZED', message: 'Silakan login terlebih dahulu.' } }, 401);
+    }
+
+    const ticketId = c.req.param('id');
+    const db = createDb(c.env.env.DB);
+    const found = await db
+      .select()
+      .from(supportTickets)
+      .where(and(eq(supportTickets.id, ticketId), eq(supportTickets.userId, user.id)))
+      .limit(1);
+    if (!found[0]) {
+      return c.json({ error: { code: 'NOT_FOUND', message: 'Tiket tidak ditemukan.' } }, 404);
+    }
+
+    if (found[0].unreadByUser > 0) {
+      await db
+        .update(supportTickets)
+        .set({ unreadByUser: 0 })
+        .where(and(eq(supportTickets.id, ticketId), eq(supportTickets.userId, user.id)));
+      found[0].unreadByUser = 0;
+    }
+
+    const messages = await db
+      .select()
+      .from(supportMessages)
+      .where(eq(supportMessages.ticketId, ticketId))
+      .orderBy(asc(supportMessages.createdAt))
+      .limit(200);
+
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true, ticket: found[0], messages });
+  });
+
+  app.post('/tickets/:id/messages', async (c) => {
+    const user = c.env?.user ?? null;
+    if (!user) {
+      return c.json({ error: { code: 'UNAUTHORIZED', message: 'Silakan login terlebih dahulu.' } }, 401);
+    }
+
+    const env = c.env.env;
+    const rl = await checkRateLimit(env, `ticket_msg:${user.id}`, 30, 300);
+    if (!rl.allowed) {
+      return c.json(
+        { error: { code: 'RATE_LIMITED', message: 'Pengiriman pesan terlalu cepat. Tunggu sebentar.' } },
+        429,
+      );
+    }
+
+    const ticketId = c.req.param('id');
+    const body = await c.req.json().catch(() => null);
+    const parsed = createTicketMessageSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json(
+        { error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message ?? 'Pesan tidak valid.' } },
+        400,
+      );
+    }
+
+    const db = createDb(env.DB);
+    const found = await db
+      .select()
+      .from(supportTickets)
+      .where(and(eq(supportTickets.id, ticketId), eq(supportTickets.userId, user.id)))
+      .limit(1);
+    if (!found[0]) {
+      return c.json({ error: { code: 'NOT_FOUND', message: 'Tiket tidak ditemukan.' } }, 404);
+    }
+    if (found[0].status !== 'open') {
+      return c.json(
+        { error: { code: 'TICKET_CLOSED', message: 'Tiket sudah selesai. Buat tiket baru jika masih perlu bantuan.' } },
+        409,
+      );
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    const msg = {
+      id: crypto.randomUUID(),
+      ticketId,
+      senderRole: 'user' as const,
+      senderName: user.name,
+      senderEmail: user.email,
+      message: parsed.data.message,
+      createdAt: now,
+    };
+
+    const preview = parsed.data.message.replace(/\s+/g, ' ').slice(0, 120);
+    await db.insert(supportMessages).values(msg);
+    await db
+      .update(supportTickets)
+      .set({
+        lastMessagePreview: preview,
+        lastMessageAt: now,
+        unreadByUser: 0,
+        unreadByAdmin: sql`${supportTickets.unreadByAdmin} + 1`,
+      })
+      .where(eq(supportTickets.id, ticketId));
+
+    const adminUrl = `${(env.APP_URL || new URL(c.req.url).origin).replace(/\/+$/, '')}/admin/tiket`;
+    await sendTelegramSupportTicketAlert(env, {
+      type: 'reply',
+      ticketCode: found[0].ticketCode,
+      subject: found[0].subject,
+      category: found[0].category,
+      userName: user.name,
+      userEmail: user.email,
+      invoiceCode: found[0].invoiceCode,
+      message: parsed.data.message,
+      adminUrl,
+    });
+
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true, message: msg }, 201);
+  });
+
+  app.patch('/tickets/:id/close', async (c) => {
+    const user = c.env?.user ?? null;
+    if (!user) {
+      return c.json({ error: { code: 'UNAUTHORIZED', message: 'Silakan login terlebih dahulu.' } }, 401);
+    }
+
+    const ticketId = c.req.param('id');
+    const db = createDb(c.env.env.DB);
+    const now = Math.floor(Date.now() / 1000);
+
+    const updated = await db
+      .update(supportTickets)
+      .set({ status: 'closed', closedAt: now, unreadByUser: 0 })
+      .where(and(eq(supportTickets.id, ticketId), eq(supportTickets.userId, user.id)))
+      .returning();
+
+    if (!updated[0]) {
+      return c.json({ error: { code: 'NOT_FOUND', message: 'Tiket tidak ditemukan.' } }, 404);
+    }
+
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true, ticket: updated[0] });
+  });
+
+  // ==========================================
   // Lapis 2: Zero-Trust Admin Guard inside Hono
   // ==========================================
   app.use('/admin/*', async (c, next) => {
@@ -774,7 +1063,7 @@ export function createApiApp() {
     const env = c.env.env;
     const db = createDb(env.DB);
     const targetType = c.req.query('targetType')?.trim() ?? '';
-    const allowedTargetTypes = ['product', 'product_stock', 'order', 'coupon', 'settings'];
+    const allowedTargetTypes = ['product', 'product_stock', 'order', 'coupon', 'ticket', 'settings'];
 
     const rows =
       targetType && allowedTargetTypes.includes(targetType)
@@ -1613,6 +1902,170 @@ export function createApiApp() {
       );
     }
     return c.json({ ok: true, sentCount: res.sentCount });
+  });
+
+  // ---- Admin Support Tickets ----
+  app.get('/admin/tickets', async (c) => {
+    const env = c.env.env;
+    const db = createDb(env.DB);
+    const statusFilter = c.req.query('status')?.trim() ?? '';
+
+    const rows =
+      statusFilter === 'open' || statusFilter === 'closed'
+        ? await db
+            .select()
+            .from(supportTickets)
+            .where(eq(supportTickets.status, statusFilter))
+            .orderBy(desc(supportTickets.lastMessageAt))
+            .limit(100)
+        : await db
+            .select()
+            .from(supportTickets)
+            .orderBy(desc(supportTickets.lastMessageAt))
+            .limit(100);
+
+    const [openStats] = await db
+      .select({
+        openCount: sql<number>`count(*)`,
+        unreadTotal: sql<number>`coalesce(sum(${supportTickets.unreadByAdmin}), 0)`,
+      })
+      .from(supportTickets)
+      .where(eq(supportTickets.status, 'open'));
+
+    c.header('Cache-Control', 'no-store');
+    return c.json({
+      ok: true,
+      tickets: rows,
+      openCount: Number(openStats?.openCount ?? 0),
+      unreadTotal: Number(openStats?.unreadTotal ?? 0),
+    });
+  });
+
+  app.get('/admin/tickets/:id/messages', async (c) => {
+    const ticketId = c.req.param('id');
+    const db = createDb(c.env.env.DB);
+    const found = await db
+      .select()
+      .from(supportTickets)
+      .where(eq(supportTickets.id, ticketId))
+      .limit(1);
+    if (!found[0]) {
+      return c.json({ error: { code: 'NOT_FOUND', message: 'Tiket tidak ditemukan.' } }, 404);
+    }
+
+    if (found[0].unreadByAdmin > 0) {
+      await db
+        .update(supportTickets)
+        .set({ unreadByAdmin: 0 })
+        .where(eq(supportTickets.id, ticketId));
+      found[0].unreadByAdmin = 0;
+    }
+
+    const messages = await db
+      .select()
+      .from(supportMessages)
+      .where(eq(supportMessages.ticketId, ticketId))
+      .orderBy(asc(supportMessages.createdAt))
+      .limit(200);
+
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true, ticket: found[0], messages });
+  });
+
+  app.post('/admin/tickets/:id/messages', async (c) => {
+    const ticketId = c.req.param('id');
+    const body = await c.req.json().catch(() => null);
+    const parsed = createTicketMessageSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json(
+        { error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message ?? 'Pesan tidak valid.' } },
+        400,
+      );
+    }
+
+    const db = createDb(c.env.env.DB);
+    const found = await db
+      .select()
+      .from(supportTickets)
+      .where(eq(supportTickets.id, ticketId))
+      .limit(1);
+    if (!found[0]) {
+      return c.json({ error: { code: 'NOT_FOUND', message: 'Tiket tidak ditemukan.' } }, 404);
+    }
+    if (found[0].status !== 'open') {
+      return c.json(
+        { error: { code: 'TICKET_CLOSED', message: 'Buka kembali tiket terlebih dahulu untuk mengirim balasan.' } },
+        409,
+      );
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    const adminUser = c.env.user!;
+    const msg = {
+      id: crypto.randomUUID(),
+      ticketId,
+      senderRole: 'admin' as const,
+      senderName: adminUser.name || 'Admin',
+      senderEmail: adminUser.email,
+      message: parsed.data.message,
+      createdAt: now,
+    };
+
+    const preview = parsed.data.message.replace(/\s+/g, ' ').slice(0, 120);
+    await db.insert(supportMessages).values(msg);
+    await db
+      .update(supportTickets)
+      .set({
+        lastMessagePreview: preview,
+        lastMessageAt: now,
+        unreadByAdmin: 0,
+        unreadByUser: sql`${supportTickets.unreadByUser} + 1`,
+      })
+      .where(eq(supportTickets.id, ticketId));
+
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true, message: msg }, 201);
+  });
+
+  app.patch('/admin/tickets/:id/status', async (c) => {
+    const env = c.env.env;
+    const ticketId = c.req.param('id');
+    const body = await c.req.json().catch(() => null);
+    const parsed = updateTicketStatusSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json(
+        { error: { code: 'VALIDATION_ERROR', message: 'Status tiket harus open atau closed.' } },
+        400,
+      );
+    }
+
+    const db = createDb(env.DB);
+    const now = Math.floor(Date.now() / 1000);
+    const updated = await db
+      .update(supportTickets)
+      .set({
+        status: parsed.data.status,
+        closedAt: parsed.data.status === 'closed' ? now : null,
+        unreadByAdmin: 0,
+      })
+      .where(eq(supportTickets.id, ticketId))
+      .returning();
+
+    if (!updated[0]) {
+      return c.json({ error: { code: 'NOT_FOUND', message: 'Tiket tidak ditemukan.' } }, 404);
+    }
+
+    await recordAuditLog(env, {
+      actorEmail: c.env.user!.email,
+      action: `ticket.${parsed.data.status === 'closed' ? 'close' : 'reopen'}`,
+      targetType: 'ticket',
+      targetId: ticketId,
+      meta: { ticketCode: updated[0].ticketCode },
+      ipAddress: getClientIp(c.req.raw),
+    });
+
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true, ticket: updated[0] });
   });
 
   app.notFound((c) => {

@@ -138,3 +138,30 @@ export const updateSettingsSchema = z.object({
   telegramChatIds: z.string().trim().max(240).optional(),
   telegramAdminUserIds: z.string().trim().max(240).optional(),
 });
+
+export const createTicketSchema = z.object({
+  subject: z
+    .string()
+    .trim()
+    .min(3, 'Subjek minimal 3 karakter')
+    .max(120, 'Subjek maksimal 120 karakter'),
+  category: z.enum(['pembayaran', 'produk', 'lainnya']).default('lainnya'),
+  invoiceCode: z.string().trim().max(40).nullable().optional(),
+  message: z
+    .string()
+    .trim()
+    .min(1, 'Pesan tidak boleh kosong')
+    .max(2000, 'Pesan maksimal 2000 karakter'),
+});
+
+export const createTicketMessageSchema = z.object({
+  message: z
+    .string()
+    .trim()
+    .min(1, 'Pesan tidak boleh kosong')
+    .max(2000, 'Pesan maksimal 2000 karakter'),
+});
+
+export const updateTicketStatusSchema = z.object({
+  status: z.enum(['open', 'closed']),
+});

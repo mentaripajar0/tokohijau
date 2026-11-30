@@ -7,6 +7,7 @@ import {
   IconLayoutDashboard,
   IconLogout,
   IconMenu2,
+  IconMessageCircle,
   IconMoon,
   IconPackage,
   IconReceipt,
@@ -18,7 +19,7 @@ import '../styles/global.css';
 
 interface Props {
   title?: string;
-  activeNav?: 'dashboard' | 'produk' | 'pesanan' | 'kupon' | 'webhook' | 'audit' | 'pengaturan';
+  activeNav?: 'dashboard' | 'produk' | 'pesanan' | 'tiket' | 'kupon' | 'webhook' | 'audit' | 'pengaturan';
 }
 
 const { title = 'Panel Admin — TokoHijau', activeNav = 'dashboard' } = Astro.props;
@@ -28,6 +29,7 @@ const navItems = [
   { key: 'dashboard', href: '/admin', label: 'Ringkasan' },
   { key: 'produk', href: '/admin/produk', label: 'Produk & Stok' },
   { key: 'pesanan', href: '/admin/pesanan', label: 'Pesanan' },
+  { key: 'tiket', href: '/admin/tiket', label: 'Tiket Bantuan' },
   { key: 'kupon', href: '/admin/kupon', label: 'Kupon' },
   { key: 'webhook', href: '/admin/webhook', label: 'Payhook QRIS' },
   { key: 'audit', href: '/admin/audit', label: 'Log Audit' },
@@ -140,6 +142,7 @@ const navItems = [
                   {item.key === 'dashboard' && <IconLayoutDashboard size={17} stroke={1.75} className="opacity-80" aria-hidden="true" />}
                   {item.key === 'produk' && <IconPackage size={17} stroke={1.75} className="opacity-80" aria-hidden="true" />}
                   {item.key === 'pesanan' && <IconReceipt size={17} stroke={1.75} className="opacity-80" aria-hidden="true" />}
+                  {item.key === 'tiket' && <IconMessageCircle size={17} stroke={1.75} className="opacity-80" aria-hidden="true" />}
                   {item.key === 'kupon' && <IconTicket size={17} stroke={1.75} className="opacity-80" aria-hidden="true" />}
                   {item.key === 'webhook' && <IconBolt size={17} stroke={1.75} className="opacity-80" aria-hidden="true" />}
                   {item.key === 'audit' && <IconHistory size={17} stroke={1.75} className="opacity-80" aria-hidden="true" />}

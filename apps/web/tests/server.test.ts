@@ -22,9 +22,12 @@ import {
 } from '../src/server/qris';
 import { normalizeCategoryList } from '../src/server/settings';
 import {
+  createTicketMessageSchema,
+  createTicketSchema,
   isSafeHttpsUrl,
   updateCategoriesSchema,
   updateStockItemSchema,
+  updateTicketStatusSchema,
 } from '../src/server/validation';
 import type { CloudflareEnv } from '../src/types';
 
@@ -395,6 +398,64 @@ describe('Telegram Bot Webhook Security', () => {
       },
     );
     expect(custPut.status).toBe(403);
+  });
+
+  it('validates support ticket payloads and enforces auth boundaries on buyer and admin ticket APIs', async () => {
+    expect(
+      createTicketSchema.safeParse({
+        subject: 'QRIS belum masuk',
+        category: 'pembayaran',
+        invoiceCode: 'TH-20261130-ABCD',
+        message: 'Saya sudah transfer tapi status masih pending.',
+      }).success,
+    ).toBe(true);
+    expect(createTicketSchema.safeParse({ subject: 'Hi', message: 'test' }).success).toBe(false);
+    expect(createTicketMessageSchema.safeParse({ message: '   ' }).success).toBe(false);
+    expect(updateTicketStatusSchema.safeParse({ status: 'closed' }).success).toBe(true);
+    expect(updateTicketStatusSchema.safeParse({ status: 'invalid' }).success).toBe(false);
+
+    const app = createApiApp();
+    const anonCtx = { env: dummyEnv, user: null, isAdmin: false };
+    const customerCtx = {
+      env: dummyEnv,
+      user: {
+        id: 'u1',
+        email: 'buyer@example.com',
+        name: 'Buyer',
+        emailVerified: true,
+        role: 'customer' as const,
+      },
+      isAdmin: false,
+    };
+
+    const anonTickets = await app.fetch(new Request('https://tokohijau.test/api/tickets'), anonCtx);
+    expect(anonTickets.status).toBe(401);
+
+    const anonCreate = await app.fetch(
+      new Request('https://tokohijau.test/api/tickets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subject: 'Bantuan', message: 'Halo' }),
+      }),
+      anonCtx,
+    );
+    expect(anonCreate.status).toBe(401);
+
+    const custAdminTickets = await app.fetch(
+      new Request('https://tokohijau.test/api/admin/tickets'),
+      customerCtx,
+    );
+    expect(custAdminTickets.status).toBe(403);
+
+    const custAdminStatus = await app.fetch(
+      new Request('https://tokohijau.test/api/admin/tickets/t1/status', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'closed' }),
+      }),
+      customerCtx,
+    );
+    expect(custAdminStatus.status).toBe(403);
   });
 });
 

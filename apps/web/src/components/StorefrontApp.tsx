@@ -25,6 +25,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PublicProduct, SessionUser, StorePublicConfig } from '../types';
 import BottomSheetModal from './BottomSheetModal';
+import SupportChatWidget from './SupportChatWidget';
 import ThemeToggle from './ThemeToggle';
 
 interface CartEntry {
@@ -1456,6 +1457,17 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
           </div>
         </div>
       </BottomSheetModal>
+
+      {/* Floating Support Ticket Chat */}
+      <SupportChatWidget
+        user={user}
+        cartCount={cartCount}
+        orders={orders}
+        onEnsureOrders={() => {
+          if (user && orders.length === 0) void fetchOrders();
+        }}
+        onRequireLogin={() => setLoginOpen(true)}
+      />
     </div>
   );
 }
