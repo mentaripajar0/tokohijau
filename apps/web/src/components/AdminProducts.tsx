@@ -8,11 +8,13 @@ import {
   IconPackage,
   IconPencil,
   IconPlus,
+  IconSearch,
   IconStackPush,
   IconTag,
   IconTrash,
+  IconX,
 } from '@tabler/icons-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import BottomSheetModal from './BottomSheetModal';
 
 interface AdminProduct {
@@ -67,9 +69,28 @@ function maskStockContent(raw: string): string {
   return `${clean.slice(0, 4)}••••${clean.slice(-4)}`;
 }
 
+function matchesProductQuery(
+  query: string,
+  fields: Array<string | number | null | undefined>,
+): boolean {
+  const tokens = query
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (tokens.length === 0) return true;
+  const haystack = fields
+    .filter((f) => f !== null && f !== undefined)
+    .map((f) => String(f).toLowerCase())
+    .join(' ');
+  return tokens.every((token) => haystack.includes(token));
+}
+
 export default function AdminProducts() {
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [categories, setCategories] = useState<string[]>(DEFAULT_CATEGORIES);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('Semua');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -519,6 +540,30 @@ export default function AdminProducts() {
     .map((item, idx) => ({ item, displayIndex: idx + 1 }))
     .filter(({ item }) => detailFilter === 'all' || item.status === detailFilter);
 
+  const productCategoryTabs = useMemo(() => {
+    const set = new Set<string>(['Semua']);
+    for (const p of products) {
+      if (p.category) set.add(p.category);
+    }
+    return Array.from(set);
+  }, [products]);
+
+  const filteredProducts = useMemo(() => {
+    return products.filter((p) => {
+      const catOk = categoryFilter === 'Semua' || p.category === categoryFilter;
+      if (!catOk) return false;
+      return matchesProductQuery(searchQuery, [
+        p.name,
+        p.category,
+        p.description,
+        p.slug,
+        p.price,
+      ]);
+    });
+  }, [products, categoryFilter, searchQuery]);
+
+  const isFiltering = searchQuery.trim().length > 0 || categoryFilter !== 'Semua';
+
   const hasCurrentCategoryInList = categories.some(
     (c) => c.toLowerCase() === category.trim().toLowerCase(),
   );
@@ -548,6 +593,70 @@ export default function AdminProducts() {
         </div>
       </div>
 
+      {/* Instant Live Search & Category Filter (no search button required) */}
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <label className="input input-sm flex w-full items-center gap-2 border-base-300 bg-base-100 sm:max-w-sm">
+          <IconSearch size={15} stroke={1.75} className="shrink-0 opacity-55" aria-hidden="true" />
+          <input
+            type="text"
+            inputMode="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Ketik nama produk, kategori, atau harga..."
+            aria-label="Cari produk secara langsung"
+            className="w-full text-xs"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Hapus pencarian"
+              className="btn btn-ghost btn-xs btn-circle h-5 min-h-0 w-5 opacity-70 hover:opacity-100"
+            >
+              <IconX size={13} stroke={1.75} aria-hidden="true" />
+            </button>
+          )}
+        </label>
+
+        {productCategoryTabs.length > 1 && (
+          <div className="th-scroll-pills flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {productCategoryTabs.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategoryFilter(cat)}
+                className={`btn btn-xs shrink-0 rounded-full ${
+                  categoryFilter === cat
+                    ? 'btn-primary'
+                    : 'btn-ghost border border-base-300 bg-base-100'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {isFiltering && !loading && (
+        <div className="flex items-center justify-between text-xs text-base-content/65">
+          <span>
+            Menampilkan <strong className="text-base-content">{filteredProducts.length}</strong> dari{' '}
+            {products.length} produk
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setSearchQuery('');
+              setCategoryFilter('Semua');
+            }}
+            className="link link-primary font-medium"
+          >
+            Reset filter
+          </button>
+        </div>
+      )}
+
       {notice && <div className="alert alert-success text-xs">{notice}</div>}
       {error && <div className="alert alert-error text-xs">{error}</div>}
 
@@ -569,14 +678,30 @@ export default function AdminProducts() {
                   <span className="loading loading-spinner loading-sm text-primary" />
                 </td>
               </tr>
-            ) : products.length === 0 ? (
+            ) : filteredProducts.length === 0 ? (
               <tr>
                 <td colSpan={5} className="py-10 text-center text-xs text-base-content/60">
-                  Belum ada produk. Klik &quot;Tambah Produk&quot; untuk mulai berjualan.
+                  {products.length === 0 ? (
+                    'Belum ada produk. Klik "Tambah Produk" untuk mulai berjualan.'
+                  ) : (
+                    <div className="space-y-2">
+                      <p>Produk tidak ditemukan untuk pencarian saat ini.</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery('');
+                          setCategoryFilter('Semua');
+                        }}
+                        className="btn btn-ghost btn-xs text-primary"
+                      >
+                        Reset pencarian
+                      </button>
+                    </div>
+                  )}
                 </td>
               </tr>
             ) : (
-              products.map((p) => (
+              filteredProducts.map((p) => (
                 <tr key={p.id}>
                   <td>
                     <div className="font-semibold">{p.name}</div>

@@ -199,15 +199,17 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
   }, [products]);
 
   const filteredProducts = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const tokens = search
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean);
     return products.filter((p) => {
       const catOk = selectedCategory === 'Semua' || p.category === selectedCategory;
-      const searchOk =
-        !q ||
-        p.name.toLowerCase().includes(q) ||
-        p.description.toLowerCase().includes(q) ||
-        p.category.toLowerCase().includes(q);
-      return catOk && searchOk;
+      if (!catOk) return false;
+      if (tokens.length === 0) return true;
+      const haystack = `${p.name} ${p.description} ${p.category} ${p.price}`.toLowerCase();
+      return tokens.every((token) => haystack.includes(token));
     });
   }, [products, selectedCategory, search]);
 
@@ -596,28 +598,40 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
 
       {/* Main Catalog Area */}
       <main className={`mx-auto w-full max-w-5xl flex-1 px-4 py-7 sm:px-6 sm:py-10 ${cartCount > 0 ? 'pb-28' : ''}`}>
-        {/* Minimal Catalog Header + Search */}
+        {/* Minimal Catalog Header + Instant Live Search */}
         <div className="th-fade-up mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Katalog Digital</h1>
             <p className="mt-1 text-sm text-base-content/65">{config.tagline}</p>
           </div>
 
-          <label className="input input-sm flex w-full items-center gap-2 border-base-300 bg-base-100 sm:w-68">
+          <label className="input input-sm flex w-full items-center gap-2 border-base-300 bg-base-100 sm:w-72">
             <IconSearch size={16} stroke={1.75} className="shrink-0 opacity-50" aria-hidden="true" />
             <input
-              type="search"
-              placeholder="Cari produk..."
+              type="text"
+              inputMode="search"
+              placeholder="Ketik untuk cari produk..."
+              aria-label="Cari produk secara langsung"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="grow text-sm"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="Hapus pencarian"
+                className="btn btn-ghost btn-xs btn-circle h-5 min-h-0 w-5 opacity-70 hover:opacity-100"
+              >
+                <IconX size={13} stroke={1.75} aria-hidden="true" />
+              </button>
+            )}
           </label>
         </div>
 
         {/* Category Pills */}
         {categories.length > 1 && (
-          <div className="th-scroll-pills mb-6 flex gap-1.5 overflow-x-auto pb-1">
+          <div className="th-scroll-pills mb-4 flex gap-1.5 overflow-x-auto pb-1">
             {categories.map((cat) => (
               <button
                 key={cat}
@@ -635,6 +649,27 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
           </div>
         )}
 
+        {/* Instant Search Result Indicator */}
+        {search.trim() && !loadingProducts && (
+          <div className="mb-4 flex items-center justify-between text-xs text-base-content/65">
+            <span>
+              Ditemukan <strong className="text-base-content">{filteredProducts.length}</strong> produk untuk{' '}
+              <span className="font-semibold text-base-content">&ldquo;{search.trim()}&rdquo;</span>
+              {selectedCategory !== 'Semua' ? ` di kategori ${selectedCategory}` : ''}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setSelectedCategory('Semua');
+              }}
+              className="link link-primary font-medium"
+            >
+              Reset
+            </button>
+          </div>
+        )}
+
         {/* Product Grid */}
         {loadingProducts ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -649,16 +684,40 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             </p>
             <p className="mt-1.5 text-sm text-base-content/60">
               {search.trim()
-                ? 'Coba kata kunci lain atau pilih kategori Semua.'
+                ? 'Coba kata kunci lain atau lihat semua kategori.'
                 : isAdmin
                   ? 'Tambahkan produk pertama Anda melalui Panel Admin.'
                   : 'Produk digital baru akan segera hadir di sini.'}
             </p>
-            {isAdmin && !search.trim() && (
-              <a href="/admin/produk" className="btn btn-primary btn-sm mt-5 gap-1.5">
-                <IconPlus size={16} stroke={1.75} aria-hidden="true" />
-                <span>Tambah Produk</span>
-              </a>
+            {search.trim() ? (
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                {selectedCategory !== 'Semua' && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCategory('Semua')}
+                    className="btn btn-primary btn-sm"
+                  >
+                    Cari di Semua Kategori
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setSelectedCategory('Semua');
+                  }}
+                  className="btn btn-ghost btn-sm border border-base-300"
+                >
+                  Reset Pencarian
+                </button>
+              </div>
+            ) : (
+              isAdmin && (
+                <a href="/admin/produk" className="btn btn-primary btn-sm mt-5 gap-1.5">
+                  <IconPlus size={16} stroke={1.75} aria-hidden="true" />
+                  <span>Tambah Produk</span>
+                </a>
+              )
             )}
           </div>
         ) : (
