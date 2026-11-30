@@ -193,7 +193,7 @@ export default function AdminSettings() {
       {notice && <div className="alert alert-success text-xs">{notice}</div>}
       {error && <div className="alert alert-error text-xs">{error}</div>}
 
-      <div role="tablist" className="tabs tabs-box overflow-x-auto border border-base-300 bg-base-100 p-1">
+      <div role="tablist" className="tabs tabs-box flex-wrap overflow-visible border border-base-300 bg-base-100 p-1">
         {(
           [
             ['umum', 'Umum', IconBuildingStore],
@@ -203,18 +203,18 @@ export default function AdminSettings() {
             ['keamanan', 'Keamanan', IconShieldCheck],
           ] as const
         ).map(([key, label, TabIcon]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-label={label}
-            title={label}
-            onClick={() => setTab(key)}
-            className={`tab gap-1.5 text-xs font-medium ${tab === key ? 'tab-active' : ''}`}
-          >
-            <TabIcon size={15} stroke={1.75} aria-hidden="true" />
-            <span className="hidden sm:inline">{label}</span>
-          </button>
+          <span key={key} className="tooltip tooltip-bottom th-tip-mobile-only" data-tip={label}>
+            <button
+              type="button"
+              role="tab"
+              aria-label={label}
+              onClick={() => setTab(key)}
+              className={`tab gap-1.5 text-xs font-medium ${tab === key ? 'tab-active' : ''}`}
+            >
+              <TabIcon size={15} stroke={1.75} aria-hidden="true" />
+              <span className="hidden sm:inline">{label}</span>
+            </button>
+          </span>
         ))}
       </div>
 

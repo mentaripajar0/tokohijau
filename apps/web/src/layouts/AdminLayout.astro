@@ -64,45 +64,50 @@ const navItems = [
       <div class="drawer-content flex min-h-screen flex-col">
         <header class="navbar sticky top-0 z-20 h-15 border-b border-base-300 bg-base-100/90 px-4 backdrop-blur-md">
           <div class="flex flex-1 items-center gap-2">
-            <label for="admin-drawer" class="btn btn-ghost btn-sm btn-square lg:hidden" aria-label="Buka menu" title="Menu">
-              <IconMenu2 size={20} stroke={1.75} aria-hidden="true" />
-            </label>
+            <span class="tooltip tooltip-bottom tooltip-start lg:hidden" data-tip="Buka Menu">
+              <label for="admin-drawer" class="btn btn-ghost btn-sm btn-square" aria-label="Buka menu">
+                <IconMenu2 size={20} stroke={1.75} aria-hidden="true" />
+              </label>
+            </span>
             <span class="badge badge-success badge-soft badge-sm font-medium">Produksi</span>
-            <a
-              href="/"
-              aria-label="Lihat Toko"
-              title="Lihat Toko"
-              class="btn btn-ghost btn-sm btn-square text-base-content/75 sm:w-auto sm:gap-1.5 sm:px-2.5 sm:text-xs"
-            >
-              <IconExternalLink size={17} stroke={1.75} aria-hidden="true" />
-              <span class="hidden sm:inline">Lihat Toko</span>
-            </a>
+            <span class="tooltip tooltip-bottom th-tip-mobile-only" data-tip="Lihat Toko">
+              <a
+                href="/"
+                aria-label="Lihat Toko"
+                class="btn btn-ghost btn-sm btn-square text-base-content/75 sm:w-auto sm:gap-1.5 sm:px-2.5 sm:text-xs"
+              >
+                <IconExternalLink size={17} stroke={1.75} aria-hidden="true" />
+                <span class="hidden sm:inline">Lihat Toko</span>
+              </a>
+            </span>
           </div>
           <div class="flex items-center gap-1.5 sm:gap-2">
-            <button
-              id="admin-theme-toggle"
-              type="button"
-              aria-label="Ganti tema terang/gelap"
-              title="Ganti tema terang/gelap"
-              class="btn btn-ghost btn-sm btn-square"
-            >
-              <IconSun id="admin-icon-sun" size={18} stroke={1.75} className="th-spin-in hidden" aria-hidden="true" />
-              <IconMoon id="admin-icon-moon" size={18} stroke={1.75} className="th-spin-in" aria-hidden="true" />
-            </button>
+            <span id="admin-theme-tip" class="tooltip tooltip-bottom" data-tip="Tema Gelap">
+              <button
+                id="admin-theme-toggle"
+                type="button"
+                aria-label="Ganti tema terang/gelap"
+                class="btn btn-ghost btn-sm btn-square"
+              >
+                <IconSun id="admin-icon-sun" size={18} stroke={1.75} className="th-spin-in hidden" aria-hidden="true" />
+                <IconMoon id="admin-icon-moon" size={18} stroke={1.75} className="th-spin-in" aria-hidden="true" />
+              </button>
+            </span>
             <div class="hidden border-l border-base-300 pl-3 text-right sm:block">
               <div class="text-xs font-semibold leading-tight">{user?.name ?? 'Admin'}</div>
               <div class="text-[11px] text-base-content/55">{user?.email ?? ''}</div>
             </div>
-            <button
-              id="admin-logout-btn"
-              type="button"
-              aria-label="Keluar"
-              title="Keluar"
-              class="btn btn-ghost btn-sm btn-square text-base-content/75 hover:text-error sm:w-auto sm:gap-1.5 sm:px-2.5 sm:text-xs"
-            >
-              <IconLogout size={17} stroke={1.75} aria-hidden="true" />
-              <span class="hidden sm:inline">Keluar</span>
-            </button>
+            <span class="tooltip tooltip-bottom tooltip-end th-tip-mobile-only" data-tip="Keluar">
+              <button
+                id="admin-logout-btn"
+                type="button"
+                aria-label="Keluar"
+                class="btn btn-ghost btn-sm btn-square text-base-content/75 hover:text-error sm:w-auto sm:gap-1.5 sm:px-2.5 sm:text-xs"
+              >
+                <IconLogout size={17} stroke={1.75} aria-hidden="true" />
+                <span class="hidden sm:inline">Keluar</span>
+              </button>
+            </span>
           </div>
         </header>
 
@@ -155,10 +160,12 @@ const navItems = [
       (() => {
         const sun = document.getElementById('admin-icon-sun');
         const moon = document.getElementById('admin-icon-moon');
+        const themeTip = document.getElementById('admin-theme-tip');
         const syncIcons = () => {
           const isDark = document.documentElement.getAttribute('data-theme') === 'tokohijau-dark';
           sun?.classList.toggle('hidden', !isDark);
           moon?.classList.toggle('hidden', isDark);
+          themeTip?.setAttribute('data-tip', isDark ? 'Tema Terang' : 'Tema Gelap');
         };
         syncIcons();
         document.getElementById('admin-theme-toggle')?.addEventListener('click', () => {

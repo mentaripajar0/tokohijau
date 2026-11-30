@@ -79,7 +79,6 @@ export default function AdminDashboard() {
         <a
           href="/admin/produk"
           aria-label="Kelola Produk"
-          title="Kelola Produk"
           className="btn btn-primary btn-sm gap-1.5"
         >
           <IconPlus size={16} stroke={1.75} aria-hidden="true" />

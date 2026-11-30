@@ -22,7 +22,7 @@ const googleReady = isGoogleAuthConfigured(Astro.locals.runtime?.env);
 <StoreLayout title="Masuk — TokoHijau">
   <div class="relative flex min-h-screen items-center justify-center px-4 py-12">
     <div class="absolute right-4 top-4">
-      <ThemeToggle client:load />
+      <ThemeToggle client:load tooltipPosition="left" />
     </div>
 
     <div class="th-fade-up card w-full max-w-sm border border-base-300 bg-base-100 shadow-sm">

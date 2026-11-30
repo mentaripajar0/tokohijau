@@ -159,28 +159,33 @@ export default function AdminCoupons() {
                   </td>
                   <td className="text-right">
                     <div className="flex justify-end gap-1">
-                      <button
-                        type="button"
-                        onClick={() => toggleActive(c)}
-                        aria-label={c.isActive ? `Nonaktifkan kupon ${c.code}` : `Aktifkan kupon ${c.code}`}
-                        title={c.isActive ? 'Nonaktifkan' : 'Aktifkan'}
-                        className="btn btn-ghost btn-xs btn-square"
+                      <span
+                        className="tooltip tooltip-left"
+                        data-tip={c.isActive ? 'Nonaktifkan' : 'Aktifkan'}
                       >
-                        {c.isActive ? (
-                          <IconToggleRight size={18} stroke={1.75} className="text-success" aria-hidden="true" />
-                        ) : (
-                          <IconToggleLeft size={18} stroke={1.75} className="opacity-60" aria-hidden="true" />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteCoupon(c)}
-                        aria-label={`Hapus kupon ${c.code}`}
-                        title="Hapus Kupon"
-                        className="btn btn-ghost btn-xs btn-square text-error"
-                      >
-                        <IconTrash size={15} stroke={1.75} aria-hidden="true" />
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleActive(c)}
+                          aria-label={c.isActive ? `Nonaktifkan kupon ${c.code}` : `Aktifkan kupon ${c.code}`}
+                          className="btn btn-ghost btn-xs btn-square"
+                        >
+                          {c.isActive ? (
+                            <IconToggleRight size={18} stroke={1.75} className="text-success" aria-hidden="true" />
+                          ) : (
+                            <IconToggleLeft size={18} stroke={1.75} className="opacity-60" aria-hidden="true" />
+                          )}
+                        </button>
+                      </span>
+                      <span className="tooltip tooltip-left" data-tip="Hapus Kupon">
+                        <button
+                          type="button"
+                          onClick={() => deleteCoupon(c)}
+                          aria-label={`Hapus kupon ${c.code}`}
+                          className="btn btn-ghost btn-xs btn-square text-error"
+                        >
+                          <IconTrash size={15} stroke={1.75} aria-hidden="true" />
+                        </button>
+                      </span>
                     </div>
                   </td>
                 </tr>

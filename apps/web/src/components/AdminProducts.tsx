@@ -292,37 +292,40 @@ export default function AdminProducts() {
                   <td className="text-right">
                     <div className="flex justify-end gap-1">
                       {p.deliveryType === 'unique_stock' && (
+                        <span className="tooltip tooltip-left" data-tip="Tambah Stok">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStockTarget(p);
+                              setStockLines('');
+                            }}
+                            aria-label={`Tambah stok ${p.name}`}
+                            className="btn btn-primary btn-outline btn-xs btn-square"
+                          >
+                            <IconStackPush size={15} stroke={1.75} aria-hidden="true" />
+                          </button>
+                        </span>
+                      )}
+                      <span className="tooltip tooltip-left" data-tip="Edit Produk">
                         <button
                           type="button"
-                          onClick={() => {
-                            setStockTarget(p);
-                            setStockLines('');
-                          }}
-                          aria-label={`Tambah stok ${p.name}`}
-                          title="Tambah Stok"
-                          className="btn btn-primary btn-outline btn-xs btn-square"
+                          onClick={() => openEdit(p)}
+                          aria-label={`Edit ${p.name}`}
+                          className="btn btn-ghost btn-xs btn-square"
                         >
-                          <IconStackPush size={15} stroke={1.75} aria-hidden="true" />
+                          <IconPencil size={15} stroke={1.75} aria-hidden="true" />
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => openEdit(p)}
-                        aria-label={`Edit ${p.name}`}
-                        title="Edit Produk"
-                        className="btn btn-ghost btn-xs btn-square"
-                      >
-                        <IconPencil size={15} stroke={1.75} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(p)}
-                        aria-label={`Hapus ${p.name}`}
-                        title="Hapus Produk"
-                        className="btn btn-ghost btn-xs btn-square text-error"
-                      >
-                        <IconTrash size={15} stroke={1.75} aria-hidden="true" />
-                      </button>
+                      </span>
+                      <span className="tooltip tooltip-left" data-tip="Hapus Produk">
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(p)}
+                          aria-label={`Hapus ${p.name}`}
+                          className="btn btn-ghost btn-xs btn-square text-error"
+                        >
+                          <IconTrash size={15} stroke={1.75} aria-hidden="true" />
+                        </button>
+                      </span>
                     </div>
                   </td>
                 </tr>

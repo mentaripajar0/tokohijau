@@ -10,7 +10,13 @@ function detectInitialDark(): boolean {
   return document.documentElement.getAttribute('data-theme') === DARK_THEME;
 }
 
-export default function ThemeToggle({ className = '' }: { className?: string }) {
+export default function ThemeToggle({
+  className = '',
+  tooltipPosition = 'bottom',
+}: {
+  className?: string;
+  tooltipPosition?: 'bottom' | 'left';
+}) {
   const [isDark, setIsDark] = useState(false);
 
   useEffect(() => {
@@ -38,19 +44,25 @@ export default function ThemeToggle({ className = '' }: { className?: string }) 
     window.dispatchEvent(new CustomEvent('tokohijau-theme-change', { detail: nextTheme }));
   };
 
+  const tipLabel = isDark ? 'Tema Terang' : 'Tema Gelap';
+
   return (
-    <button
-      type="button"
-      onClick={toggle}
-      aria-label={isDark ? 'Ganti ke tema terang' : 'Ganti ke tema gelap'}
-      title={isDark ? 'Tema Terang' : 'Tema Gelap'}
-      className={`btn btn-ghost btn-sm btn-square ${className}`}
+    <span
+      className={`tooltip ${tooltipPosition === 'left' ? 'tooltip-left' : 'tooltip-bottom'}`}
+      data-tip={tipLabel}
     >
-      {isDark ? (
-        <IconSun key="sun" size={18} stroke={1.75} className="th-spin-in" aria-hidden="true" />
-      ) : (
-        <IconMoon key="moon" size={18} stroke={1.75} className="th-spin-in" aria-hidden="true" />
-      )}
-    </button>
+      <button
+        type="button"
+        onClick={toggle}
+        aria-label={isDark ? 'Ganti ke tema terang' : 'Ganti ke tema gelap'}
+        className={`btn btn-ghost btn-sm btn-square ${className}`}
+      >
+        {isDark ? (
+          <IconSun key="sun" size={18} stroke={1.75} className="th-spin-in" aria-hidden="true" />
+        ) : (
+          <IconMoon key="moon" size={18} stroke={1.75} className="th-spin-in" aria-hidden="true" />
+        )}
+      </button>
+    </span>
   );
 }

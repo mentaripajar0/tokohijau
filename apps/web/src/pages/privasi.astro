@@ -14,7 +14,7 @@ const config = await getPublicStoreConfig(Astro.locals.runtime?.env);
         <IconArrowLeft size={15} stroke={1.75} aria-hidden="true" />
         <span>Kembali ke {config.storeName}</span>
       </a>
-      <ThemeToggle client:load />
+      <ThemeToggle client:load tooltipPosition="left" />
     </div>
     <article class="rounded-box border border-base-300 bg-base-100 p-6 sm:p-8 space-y-4 text-sm leading-relaxed">
       <h1 class="text-2xl font-bold tracking-tight">Kebijakan Privasi</h1>

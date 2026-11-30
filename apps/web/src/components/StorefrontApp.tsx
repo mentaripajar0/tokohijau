@@ -475,67 +475,71 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             <ThemeToggle />
 
             {user && (
-              <button
-                type="button"
-                onClick={() => {
-                  setOrdersOpen(true);
-                  void fetchOrders();
-                }}
-                aria-label="Pesanan Saya"
-                title="Pesanan Saya"
-                className="btn btn-ghost btn-sm btn-square sm:w-auto sm:gap-1.5 sm:px-3 sm:text-xs sm:font-medium"
-              >
-                <IconReceipt size={18} stroke={1.75} aria-hidden="true" />
-                <span className="hidden sm:inline">Pesanan</span>
-              </button>
+              <span className="tooltip tooltip-bottom th-tip-mobile-only" data-tip="Pesanan Saya">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOrdersOpen(true);
+                    void fetchOrders();
+                  }}
+                  aria-label="Pesanan Saya"
+                  className="btn btn-ghost btn-sm btn-square sm:w-auto sm:gap-1.5 sm:px-3 sm:text-xs sm:font-medium"
+                >
+                  <IconReceipt size={18} stroke={1.75} aria-hidden="true" />
+                  <span className="hidden sm:inline">Pesanan</span>
+                </button>
+              </span>
             )}
 
             {isAdmin && (
-              <a
-                href="/admin"
-                aria-label="Panel Admin"
-                title="Panel Admin"
-                className="btn btn-ghost btn-sm btn-square text-primary sm:w-auto sm:gap-1.5 sm:px-3 sm:text-xs sm:font-semibold"
-              >
-                <IconShieldLock size={18} stroke={1.75} aria-hidden="true" />
-                <span className="hidden sm:inline">Admin</span>
-              </a>
+              <span className="tooltip tooltip-bottom th-tip-mobile-only" data-tip="Panel Admin">
+                <a
+                  href="/admin"
+                  aria-label="Panel Admin"
+                  className="btn btn-ghost btn-sm btn-square text-primary sm:w-auto sm:gap-1.5 sm:px-3 sm:text-xs sm:font-semibold"
+                >
+                  <IconShieldLock size={18} stroke={1.75} aria-hidden="true" />
+                  <span className="hidden sm:inline">Admin</span>
+                </a>
+              </span>
             )}
 
-            <button
-              type="button"
-              onClick={() => setCartOpen(true)}
-              className="btn btn-ghost btn-sm btn-square relative"
-              aria-label="Keranjang belanja"
-              title="Keranjang"
-            >
-              <IconShoppingCart size={18} stroke={1.75} aria-hidden="true" />
-              {cartCount > 0 && (
-                <span
-                  key={cartCount}
-                  className="th-pop badge badge-primary badge-xs absolute -right-0.5 -top-0.5 tabular-nums"
-                >
-                  {cartCount}
-                </span>
-              )}
-            </button>
+            <span className="tooltip tooltip-bottom" data-tip="Keranjang">
+              <button
+                type="button"
+                onClick={() => setCartOpen(true)}
+                className="btn btn-ghost btn-sm btn-square relative"
+                aria-label="Keranjang belanja"
+              >
+                <IconShoppingCart size={18} stroke={1.75} aria-hidden="true" />
+                {cartCount > 0 && (
+                  <span
+                    key={cartCount}
+                    className="th-pop badge badge-primary badge-xs absolute -right-0.5 -top-0.5 tabular-nums"
+                  >
+                    {cartCount}
+                  </span>
+                )}
+              </button>
+            </span>
 
             {user ? (
               <div className="dropdown dropdown-end">
-                <button
-                  type="button"
-                  tabIndex={0}
-                  className="btn btn-ghost btn-sm gap-2 px-1.5 sm:px-2"
-                  aria-label="Menu akun"
-                  title={user.name}
-                >
-                  <span className="flex size-7 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
-                    {user.name.slice(0, 1).toUpperCase()}
-                  </span>
-                  <span className="hidden max-w-24 truncate text-xs font-medium sm:inline">
-                    {user.name}
-                  </span>
-                </button>
+                <span className="tooltip tooltip-bottom tooltip-end th-tip-mobile-only" data-tip={user.name}>
+                  <button
+                    type="button"
+                    tabIndex={0}
+                    className="btn btn-ghost btn-sm gap-2 px-1.5 sm:px-2"
+                    aria-label="Menu akun"
+                  >
+                    <span className="flex size-7 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
+                      {user.name.slice(0, 1).toUpperCase()}
+                    </span>
+                    <span className="hidden max-w-24 truncate text-xs font-medium sm:inline">
+                      {user.name}
+                    </span>
+                  </button>
+                </span>
                 <ul
                   tabIndex={0}
                   className="menu dropdown-content z-40 mt-2 w-56 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
@@ -579,12 +583,11 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
               <button
                 type="button"
                 onClick={() => setLoginOpen(true)}
-                aria-label="Masuk"
-                title="Masuk"
-                className="btn btn-primary btn-sm btn-square sm:w-auto sm:gap-1.5 sm:px-3.5 sm:text-xs"
+                aria-label="Login"
+                className="btn btn-primary btn-sm gap-1.5 px-3 text-xs"
               >
                 <IconLogin2 size={17} stroke={1.75} aria-hidden="true" />
-                <span className="hidden sm:inline">Masuk</span>
+                <span>Login</span>
               </button>
             )}
           </div>
@@ -718,22 +721,26 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                         {formatRp(product.price)}
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={outOfStock}
-                          onClick={() => addToCart(product, false)}
-                          aria-label={`Tambah ${product.name} ke keranjang`}
-                          title="Tambah ke keranjang"
-                          className={`btn btn-sm btn-square border-base-300 ${
-                            justAdded ? 'btn-success text-success-content' : 'btn-outline'
-                          }`}
+                        <span
+                          className="tooltip tooltip-top"
+                          data-tip={justAdded ? 'Ditambahkan!' : 'Tambah ke keranjang'}
                         >
-                          {justAdded ? (
-                            <IconCheck size={16} stroke={2} className="th-pop" aria-hidden="true" />
-                          ) : (
-                            <IconShoppingCartPlus size={16} stroke={1.75} aria-hidden="true" />
-                          )}
-                        </button>
+                          <button
+                            type="button"
+                            disabled={outOfStock}
+                            onClick={() => addToCart(product, false)}
+                            aria-label={`Tambah ${product.name} ke keranjang`}
+                            className={`btn btn-sm btn-square border-base-300 ${
+                              justAdded ? 'btn-success text-success-content' : 'btn-outline'
+                            }`}
+                          >
+                            {justAdded ? (
+                              <IconCheck size={16} stroke={2} className="th-pop" aria-hidden="true" />
+                            ) : (
+                              <IconShoppingCartPlus size={16} stroke={1.75} aria-hidden="true" />
+                            )}
+                          </button>
+                        </span>
                         <button
                           type="button"
                           disabled={outOfStock}
@@ -839,32 +846,37 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                     {formatRp(entry.product.price)}
                   </div>
                 </div>
-                <div className="join">
-                  <button
-                    type="button"
-                    onClick={() => updateCartQty(entry.product.id, -1)}
-                    aria-label={entry.quantity <= 1 ? `Hapus ${entry.product.name}` : `Kurangi jumlah ${entry.product.name}`}
-                    title={entry.quantity <= 1 ? 'Hapus' : 'Kurangi'}
-                    className={`btn btn-xs btn-square join-item ${entry.quantity <= 1 ? 'text-error' : ''}`}
+                <div className="flex items-center gap-1">
+                  <span
+                    className="tooltip tooltip-top"
+                    data-tip={entry.quantity <= 1 ? 'Hapus' : 'Kurangi'}
                   >
-                    {entry.quantity <= 1 ? (
-                      <IconTrash size={14} stroke={1.75} aria-hidden="true" />
-                    ) : (
-                      <IconMinus size={14} stroke={1.75} aria-hidden="true" />
-                    )}
-                  </button>
-                  <span className="btn btn-xs join-item no-animation pointer-events-none tabular-nums">
+                    <button
+                      type="button"
+                      onClick={() => updateCartQty(entry.product.id, -1)}
+                      aria-label={entry.quantity <= 1 ? `Hapus ${entry.product.name}` : `Kurangi jumlah ${entry.product.name}`}
+                      className={`btn btn-xs btn-square ${entry.quantity <= 1 ? 'text-error' : ''}`}
+                    >
+                      {entry.quantity <= 1 ? (
+                        <IconTrash size={14} stroke={1.75} aria-hidden="true" />
+                      ) : (
+                        <IconMinus size={14} stroke={1.75} aria-hidden="true" />
+                      )}
+                    </button>
+                  </span>
+                  <span className="min-w-6 text-center text-xs font-semibold tabular-nums">
                     {entry.quantity}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => updateCartQty(entry.product.id, 1)}
-                    aria-label={`Tambah jumlah ${entry.product.name}`}
-                    title="Tambah"
-                    className="btn btn-xs btn-square join-item"
-                  >
-                    <IconPlus size={14} stroke={1.75} aria-hidden="true" />
-                  </button>
+                  <span className="tooltip tooltip-top" data-tip="Tambah">
+                    <button
+                      type="button"
+                      onClick={() => updateCartQty(entry.product.id, 1)}
+                      aria-label={`Tambah jumlah ${entry.product.name}`}
+                      className="btn btn-xs btn-square"
+                    >
+                      <IconPlus size={14} stroke={1.75} aria-hidden="true" />
+                    </button>
+                  </span>
                 </div>
               </div>
             ))}
@@ -945,16 +957,17 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                   value={couponInput}
                   onChange={(e) => setCouponInput(e.target.value)}
                 />
-                <button
-                  type="button"
-                  onClick={handleApplyCoupon}
-                  aria-label="Pakai kupon"
-                  title="Pakai kupon"
-                  className="btn btn-neutral btn-sm join-item gap-1.5"
-                >
-                  <IconTag size={15} stroke={1.75} aria-hidden="true" />
-                  <span className="hidden sm:inline">Pakai</span>
-                </button>
+                <span className="tooltip tooltip-left th-tip-mobile-only join-item" data-tip="Pakai kupon">
+                  <button
+                    type="button"
+                    onClick={handleApplyCoupon}
+                    aria-label="Pakai kupon"
+                    className="btn btn-neutral btn-sm rounded-l-none gap-1.5"
+                  >
+                    <IconTag size={15} stroke={1.75} aria-hidden="true" />
+                    <span className="hidden sm:inline">Pakai</span>
+                  </button>
+                </span>
               </div>
               {couponError && <p className="mt-1.5 text-xs text-error">{couponError}</p>}
               {appliedCoupon && (
@@ -1117,20 +1130,24 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                   <div className="text-xs font-semibold">{del.productName}</div>
                   <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg bg-base-100 px-3 py-2">
                     <code className="truncate text-xs">{del.content}</code>
-                    <button
-                      type="button"
-                      onClick={() => copyText(del.id, del.content)}
-                      aria-label={copiedId === del.id ? 'Tersalin' : 'Salin kode produk'}
-                      title={copiedId === del.id ? 'Tersalin!' : 'Salin'}
-                      className="btn btn-primary btn-xs btn-square shrink-0 sm:w-auto sm:gap-1 sm:px-2.5"
+                    <span
+                      className="tooltip tooltip-left th-tip-mobile-only shrink-0"
+                      data-tip={copiedId === del.id ? 'Tersalin!' : 'Salin'}
                     >
-                      {copiedId === del.id ? (
-                        <IconCheck size={14} stroke={1.75} aria-hidden="true" />
-                      ) : (
-                        <IconCopy size={14} stroke={1.75} aria-hidden="true" />
-                      )}
-                      <span className="hidden sm:inline">{copiedId === del.id ? 'Tersalin' : 'Salin'}</span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => copyText(del.id, del.content)}
+                        aria-label={copiedId === del.id ? 'Tersalin' : 'Salin kode produk'}
+                        className="btn btn-primary btn-xs btn-square sm:w-auto sm:gap-1 sm:px-2.5"
+                      >
+                        {copiedId === del.id ? (
+                          <IconCheck size={14} stroke={1.75} aria-hidden="true" />
+                        ) : (
+                          <IconCopy size={14} stroke={1.75} aria-hidden="true" />
+                        )}
+                        <span className="hidden sm:inline">{copiedId === del.id ? 'Tersalin' : 'Salin'}</span>
+                      </button>
+                    </span>
                   </div>
                 </div>
               ))}
@@ -1229,19 +1246,23 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                         className="flex items-center justify-between gap-2 rounded-lg border border-base-300 bg-base-100 px-2.5 py-1.5"
                       >
                         <span className="truncate font-mono text-xs">{del.content}</span>
-                        <button
-                          type="button"
-                          onClick={() => copyText(del.id, del.content)}
-                          aria-label={copiedId === del.id ? 'Tersalin' : 'Salin kode produk'}
-                          title={copiedId === del.id ? 'Tersalin!' : 'Salin'}
-                          className="btn btn-ghost btn-xs btn-square shrink-0 text-primary"
+                        <span
+                          className="tooltip tooltip-left shrink-0"
+                          data-tip={copiedId === del.id ? 'Tersalin!' : 'Salin'}
                         >
-                          {copiedId === del.id ? (
-                            <IconCheck size={15} stroke={1.75} aria-hidden="true" />
-                          ) : (
-                            <IconCopy size={15} stroke={1.75} aria-hidden="true" />
-                          )}
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => copyText(del.id, del.content)}
+                            aria-label={copiedId === del.id ? 'Tersalin' : 'Salin kode produk'}
+                            className="btn btn-ghost btn-xs btn-square text-primary"
+                          >
+                            {copiedId === del.id ? (
+                              <IconCheck size={15} stroke={1.75} aria-hidden="true" />
+                            ) : (
+                              <IconCopy size={15} stroke={1.75} aria-hidden="true" />
+                            )}
+                          </button>
+                        </span>
                       </div>
                     ))}
                   </div>

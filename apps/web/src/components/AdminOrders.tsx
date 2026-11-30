@@ -115,16 +115,17 @@ export default function AdminOrders() {
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            onClick={() => void load()}
-            disabled={loading}
-            aria-label="Muat ulang pesanan"
-            title="Muat ulang pesanan"
-            className="btn btn-ghost btn-xs btn-square border border-base-300 bg-base-100"
-          >
-            <IconRefresh size={14} stroke={1.75} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
-          </button>
+          <span className="tooltip tooltip-left" data-tip="Muat ulang">
+            <button
+              type="button"
+              onClick={() => void load()}
+              disabled={loading}
+              aria-label="Muat ulang pesanan"
+              className="btn btn-ghost btn-xs btn-square border border-base-300 bg-base-100"
+            >
+              <IconRefresh size={14} stroke={1.75} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
+            </button>
+          </span>
         </div>
       </div>
 
@@ -194,24 +195,26 @@ export default function AdminOrders() {
                   <td className="text-right">
                     {ord.status === 'pending' ? (
                       <div className="flex justify-end gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleConfirm(ord)}
-                          aria-label={`Konfirmasi lunas ${ord.invoiceCode}`}
-                          title="Konfirmasi Lunas"
-                          className="btn btn-success btn-xs btn-square"
-                        >
-                          <IconCheck size={15} stroke={1.75} aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleCancel(ord)}
-                          aria-label={`Batalkan ${ord.invoiceCode}`}
-                          title="Batalkan Pesanan"
-                          className="btn btn-ghost btn-xs btn-square text-error"
-                        >
-                          <IconX size={15} stroke={1.75} aria-hidden="true" />
-                        </button>
+                        <span className="tooltip tooltip-left" data-tip="Konfirmasi Lunas">
+                          <button
+                            type="button"
+                            onClick={() => handleConfirm(ord)}
+                            aria-label={`Konfirmasi lunas ${ord.invoiceCode}`}
+                            className="btn btn-success btn-xs btn-square"
+                          >
+                            <IconCheck size={15} stroke={1.75} aria-hidden="true" />
+                          </button>
+                        </span>
+                        <span className="tooltip tooltip-left" data-tip="Batalkan Pesanan">
+                          <button
+                            type="button"
+                            onClick={() => handleCancel(ord)}
+                            aria-label={`Batalkan ${ord.invoiceCode}`}
+                            className="btn btn-ghost btn-xs btn-square text-error"
+                          >
+                            <IconX size={15} stroke={1.75} aria-hidden="true" />
+                          </button>
+                        </span>
                       </div>
                     ) : (
                       <span className="text-xs text-base-content/40">—</span>

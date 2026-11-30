@@ -107,24 +107,28 @@ export default function AdminWebhooks() {
             value={webhookUrl}
             className="input input-sm join-item w-full font-mono text-xs"
           />
-          <button
-            type="button"
-            onClick={async () => {
-              await navigator.clipboard.writeText(webhookUrl);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 2000);
-            }}
-            aria-label={copied ? 'URL tersalin' : 'Salin URL Webhook'}
-            title={copied ? 'Tersalin!' : 'Salin URL'}
-            className="btn btn-neutral btn-sm join-item gap-1.5"
+          <span
+            className="tooltip tooltip-left th-tip-mobile-only join-item"
+            data-tip={copied ? 'Tersalin!' : 'Salin URL'}
           >
-            {copied ? (
-              <IconCheck size={15} stroke={1.75} aria-hidden="true" />
-            ) : (
-              <IconCopy size={15} stroke={1.75} aria-hidden="true" />
-            )}
-            <span className="hidden sm:inline">{copied ? 'Tersalin!' : 'Salin URL'}</span>
-          </button>
+            <button
+              type="button"
+              onClick={async () => {
+                await navigator.clipboard.writeText(webhookUrl);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 2000);
+              }}
+              aria-label={copied ? 'URL tersalin' : 'Salin URL Webhook'}
+              className="btn btn-neutral btn-sm rounded-l-none gap-1.5"
+            >
+              {copied ? (
+                <IconCheck size={15} stroke={1.75} aria-hidden="true" />
+              ) : (
+                <IconCopy size={15} stroke={1.75} aria-hidden="true" />
+              )}
+              <span className="hidden sm:inline">{copied ? 'Tersalin!' : 'Salin URL'}</span>
+            </button>
+          </span>
         </div>
 
         <p className="text-xs text-base-content/65">
@@ -178,15 +182,16 @@ export default function AdminWebhooks() {
                     {new Date(log.createdAt * 1000).toLocaleString('id-ID')}
                   </td>
                   <td className="text-right">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedPayload(log.rawPayload)}
-                      aria-label="Lihat payload JSON"
-                      title="Lihat JSON"
-                      className="btn btn-ghost btn-xs btn-square text-primary"
-                    >
-                      <IconCode size={16} stroke={1.75} aria-hidden="true" />
-                    </button>
+                    <span className="tooltip tooltip-left" data-tip="Lihat JSON">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPayload(log.rawPayload)}
+                        aria-label="Lihat payload JSON"
+                        className="btn btn-ghost btn-xs btn-square text-primary"
+                      >
+                        <IconCode size={16} stroke={1.75} aria-hidden="true" />
+                      </button>
+                    </span>
                   </td>
                 </tr>
               ))

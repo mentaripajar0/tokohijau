@@ -351,15 +351,16 @@ export default function BottomSheetModal({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => animateClose()}
-              className="btn btn-circle btn-ghost btn-sm -mr-1.5 -mt-0.5 shrink-0"
-              aria-label={closeLabel}
-              title={closeLabel}
-            >
-              <IconX size={18} stroke={1.75} aria-hidden="true" />
-            </button>
+            <span className="tooltip tooltip-left -mr-1.5 -mt-0.5 shrink-0" data-tip={closeLabel}>
+              <button
+                type="button"
+                onClick={() => animateClose()}
+                className="btn btn-circle btn-ghost btn-sm"
+                aria-label={closeLabel}
+              >
+                <IconX size={18} stroke={1.75} aria-hidden="true" />
+              </button>
+            </span>
           </div>
         </div>
 
