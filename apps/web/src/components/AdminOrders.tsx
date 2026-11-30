@@ -97,9 +97,6 @@ export default function AdminOrders() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Pesanan</h1>
-          <p className="text-xs text-base-content/60">
-            Verifikasi otomatis via Payhook DANA Bisnis, atau konfirmasi manual sebagai cadangan.
-          </p>
         </div>
 
         <div className="flex items-center gap-1.5">

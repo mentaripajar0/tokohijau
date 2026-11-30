@@ -24,7 +24,7 @@ export interface StoreAdminSettings {
 
 const DEFAULTS = {
   storeName: 'TokoHijau',
-  tagline: 'Produk digital siap pakai, bayar QRIS, langsung masuk akun.',
+  tagline: '',
   supportEmail: 'mentari.pajar0@gmail.com',
   supportWhatsapp: '',
   cloudinaryCloudName: '',

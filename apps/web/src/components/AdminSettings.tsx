@@ -1,7 +1,6 @@
 import {
   IconBrandTelegram,
   IconBuildingStore,
-  IconCircleCheck,
   IconDeviceFloppy,
   IconPhoto,
   IconPlugConnected,
@@ -184,10 +183,7 @@ export default function AdminSettings() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Pengaturan Toko</h1>
-        <p className="text-xs text-base-content/60">
-          Konfigurasi identitas toko, QRIS DANA Bisnis, Payhook, Bot Telegram 1-klik, media, dan keamanan.
-        </p>
+        <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Pengaturan</h1>
       </div>
 
       {notice && <div className="alert alert-success text-xs">{notice}</div>}
@@ -240,11 +236,12 @@ export default function AdminSettings() {
               />
             </label>
             <label className="form-control sm:col-span-2">
-              <span className="label-text text-xs font-semibold">Tagline Singkat</span>
+              <span className="label-text text-xs font-semibold">Tagline (opsional)</span>
               <input
                 type="text"
                 value={tagline}
                 onChange={(e) => setTagline(e.target.value)}
+                placeholder="Kosongkan jika tidak perlu tagline"
                 className="input input-sm mt-1 w-full"
               />
             </label>
@@ -276,7 +273,7 @@ export default function AdminSettings() {
 
             <label className="form-control block">
               <span className="label-text text-xs font-semibold">
-                String Payload QRIS Statis DANA Bisnis {settings.qrisConfigured ? '(kosongkan jika tidak diganti)' : ''}
+                Payload QRIS Statis {settings.qrisConfigured ? '(kosongkan jika tidak diganti)' : ''}
               </span>
               <textarea
                 rows={3}
@@ -286,23 +283,23 @@ export default function AdminSettings() {
                 className="textarea mt-1 w-full font-mono text-xs"
               />
               <span className="mt-1 block text-[11px] text-base-content/60">
-                Scan gambar QRIS DANA Bisnis Anda dengan QR scanner teks lalu tempel string yang diawali <code>000201</code> di sini. Server akan memvalidasi checksum CRC16 dan mengenkripsinya dengan AES-256-GCM.
+                Tempel teks QRIS yang diawali <code>000201</code>.
               </span>
             </label>
 
             <label className="form-control block">
               <span className="label-text text-xs font-semibold">
-                Payhook Webhook Secret (HMAC-SHA256) {settings.payhookSecretConfigured ? '(kosongkan jika tetap)' : ''}
+                Payhook Webhook Secret {settings.payhookSecretConfigured ? '(kosongkan jika tetap)' : ''}
               </span>
               <input
                 type="password"
                 value={payhookWebhookSecret}
                 onChange={(e) => setPayhookWebhookSecret(e.target.value)}
-                placeholder="Minimal 16 karakter acak"
+                placeholder="Minimal 16 karakter"
                 className="input input-sm mt-1 w-full font-mono"
               />
               <span className="mt-1 block text-[11px] text-base-content/60">
-                Samakan secret ini dengan pengaturan Payhook Anda agar setiap notifikasi DANA Bisnis terverifikasi kriptografis.
+                Samakan dengan secret di pengaturan Payhook.
               </span>
             </label>
           </div>
@@ -312,26 +309,26 @@ export default function AdminSettings() {
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2">
               <span className={`badge badge-sm ${settings.telegramBotConfigured ? 'badge-success badge-soft' : 'badge-warning'}`}>
-                {settings.telegramBotConfigured ? 'Bot Token Tersimpan (Terenkripsi)' : 'Bot Token Belum Diisi'}
+                {settings.telegramBotConfigured ? 'Bot Token Tersimpan' : 'Bot Token Belum Diisi'}
               </span>
               <span className={`badge badge-sm ${settings.telegramWebhookActive ? 'badge-success badge-soft' : 'badge-ghost'}`}>
-                {settings.telegramWebhookActive ? 'Webhook Telegram Aktif' : 'Webhook Belum Diaktifkan'}
+                {settings.telegramWebhookActive ? 'Webhook Aktif' : 'Webhook Belum Aktif'}
               </span>
             </div>
 
             <div className="rounded-box bg-base-200 p-3.5 text-xs space-y-1">
-              <div className="font-bold">Cara Setup Cepat (Gratis 1 Menit):</div>
+              <div className="font-bold">Cara Setup:</div>
               <ol className="list-decimal pl-4 space-y-1 text-base-content/75">
-                <li>Buat bot baru di <code>@BotFather</code> (kirim <code>/newbot</code>), salin <strong>Bot Token</strong> ke kolom di bawah lalu klik <strong>Simpan Pengaturan</strong>.</li>
-                <li>Klik tombol <strong>Aktifkan Webhook Telegram</strong> di bawah.</li>
-                <li>Buka bot Anda (atau masukkan ke grup admin) lalu kirim <code>/id</code> — bot akan membalas <strong>Chat ID</strong> dan <strong>User ID</strong> Anda.</li>
-                <li>Tempel <strong>Chat ID</strong> &amp; <strong>Whitelist User ID Admin</strong>, klik <strong>Simpan Pengaturan</strong>, lalu klik <strong>Kirim Pesan Tes</strong>.</li>
+                <li>Buat bot di <code>@BotFather</code>, salin <strong>Bot Token</strong> lalu klik <strong>Simpan Pengaturan</strong>.</li>
+                <li>Klik <strong>Aktifkan Webhook Telegram</strong>.</li>
+                <li>Kirim <code>/id</code> ke bot untuk melihat <strong>Chat ID</strong> dan <strong>User ID</strong>.</li>
+                <li>Tempel <strong>Chat ID</strong> &amp; <strong>User ID Admin</strong>, simpan, lalu klik <strong>Kirim Pesan Tes</strong>.</li>
               </ol>
             </div>
 
             <label className="form-control block">
               <span className="label-text text-xs font-semibold">
-                Bot Token dari @BotFather {settings.telegramBotConfigured ? '(kosongkan jika tidak diganti)' : ''}
+                Bot Token {settings.telegramBotConfigured ? '(kosongkan jika tidak diganti)' : ''}
               </span>
               <input
                 type="password"
@@ -344,30 +341,30 @@ export default function AdminSettings() {
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <label className="form-control">
-                <span className="label-text text-xs font-semibold">Chat / Group ID Tujuan Notifikasi</span>
+                <span className="label-text text-xs font-semibold">Chat / Group ID</span>
                 <input
                   type="text"
                   value={telegramChatIds}
                   onChange={(e) => setTelegramChatIds(e.target.value)}
-                  placeholder="Contoh: 123456789 atau -1001234567890"
+                  placeholder="123456789 atau -1001234567890"
                   className="input input-sm mt-1 w-full font-mono"
                 />
                 <span className="mt-1 text-[11px] text-base-content/60">
-                  Pisahkan koma jika ingin kirim ke beberapa chat/grup sekaligus.
+                  Pisahkan koma untuk beberapa chat/grup.
                 </span>
               </label>
 
               <label className="form-control">
-                <span className="label-text text-xs font-semibold">Whitelist User ID Admin (Wajib untuk 1-Klik)</span>
+                <span className="label-text text-xs font-semibold">User ID Admin</span>
                 <input
                   type="text"
                   value={telegramAdminUserIds}
                   onChange={(e) => setTelegramAdminUserIds(e.target.value)}
-                  placeholder="Contoh: 123456789, 987654321"
+                  placeholder="123456789, 987654321"
                   className="input input-sm mt-1 w-full font-mono"
                 />
                 <span className="mt-1 text-[11px] text-base-content/60">
-                  Hanya User ID Telegram di daftar ini yang bisa menekan tombol Konfirmasi Lunas / Batalkan.
+                  Hanya User ID di daftar ini yang bisa konfirmasi pesanan.
                 </span>
               </label>
             </div>
@@ -408,7 +405,7 @@ export default function AdminSettings() {
               />
             </label>
             <label className="form-control">
-              <span className="label-text text-xs font-semibold">Cloudinary Unsigned Upload Preset</span>
+              <span className="label-text text-xs font-semibold">Unsigned Upload Preset</span>
               <input
                 type="text"
                 value={cloudinaryUploadPreset}
@@ -418,34 +415,16 @@ export default function AdminSettings() {
               />
             </label>
             <p className="text-xs text-base-content/60 sm:col-span-2">
-              Opsional: jika dikosongkan, Anda tetap bisa mengisi URL gambar produk langsung menggunakan link <code>https://</code>.
+              Jika dikosongkan, URL gambar produk tetap bisa diisi langsung dengan link <code>https://</code>.
             </p>
           </div>
         )}
 
         {tab === 'keamanan' && (
           <div className="space-y-3 text-xs">
-            <div className="rounded-box bg-base-200 p-4 space-y-2">
-              <div className="font-bold text-sm">Status Hardening Produksi</div>
-              <ul className="space-y-2">
-                {[
-                  'Zero-Trust Admin Guard 2 Lapis (Astro Middleware + Hono API) — tanpa preview bypass',
-                  'Enkripsi AES-256-GCM untuk stok lisensi digital, QRIS, Payhook secret, & Telegram Bot Token di D1',
-                  'Verifikasi HMAC-SHA256 (Payhook) & Secret Token + User ID Whitelist (Bot Telegram)',
-                  'Proteksi CSRF/Origin, HSTS, strict CSP, X-Frame-Options: DENY, dan Cache-Control: no-store',
-                  'Anti-oversell atomic stock reservation & D1 rate limiting per user/IP/order',
-                ].map((item) => (
-                  <li key={item} className="flex items-start gap-2">
-                    <IconCircleCheck size={15} stroke={1.75} className="mt-0.5 shrink-0 text-success" aria-hidden="true" />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
             <div className="rounded-box border border-base-300 p-4 space-y-1.5">
-              <div className="font-semibold">URL Produksi: <code className="text-primary">{appUrl}</code></div>
-              <div className="font-semibold">Daftar Email Admin Terdaftar (Google SSO):</div>
+              <div className="font-semibold">URL Toko: <code className="text-primary">{appUrl}</code></div>
+              <div className="font-semibold">Email Admin:</div>
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {adminEmails.map((em) => (
                   <span key={em} className="badge badge-primary badge-soft badge-sm font-mono">
@@ -454,7 +433,7 @@ export default function AdminSettings() {
                 ))}
               </div>
               <p className="pt-1 text-[11px] text-base-content/60">
-                Untuk menambah atau menghapus email admin, ubah Cloudflare Worker secret <code>ADMIN_EMAILS</code> (dipisah koma).
+                Ubah melalui secret <code>ADMIN_EMAILS</code> pada Cloudflare Worker (dipisah koma).
               </p>
             </div>
           </div>

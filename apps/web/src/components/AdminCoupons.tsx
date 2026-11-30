@@ -116,7 +116,6 @@ export default function AdminCoupons() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Kupon Diskon</h1>
-          <p className="text-xs text-base-content/60">Kelola kode promo persen atau potongan nominal tetap.</p>
         </div>
         <button
           type="button"
@@ -209,7 +208,6 @@ export default function AdminCoupons() {
         open={formOpen}
         onClose={() => setFormOpen(false)}
         title="Tambah Kupon Baru"
-        subtitle="Buat promo potongan persen atau nominal tetap"
         icon={
           <span className="flex size-9 items-center justify-center rounded-lg bg-primary/12 text-primary">
             <IconTicket size={19} stroke={1.75} aria-hidden="true" />

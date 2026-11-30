@@ -62,7 +62,7 @@ export default function AdminWebhooks() {
       if (!res.ok || !data.ok) {
         setNotice(data.error?.message ?? 'Uji webhook gagal.');
       } else {
-        setNotice('Uji webhook HMAC-SHA256 berhasil diverifikasi (HTTP 200).');
+        setNotice('Uji webhook berhasil (HTTP 200).');
       }
       await load();
     } finally {
@@ -75,9 +75,6 @@ export default function AdminWebhooks() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Payhook QRIS</h1>
-          <p className="text-xs text-base-content/60">
-            Pantau notifikasi pembayaran QRIS DANA Bisnis dengan verifikasi HMAC-SHA256.
-          </p>
         </div>
         <button
           type="button"
@@ -86,7 +83,7 @@ export default function AdminWebhooks() {
           className="btn btn-primary btn-sm gap-1.5"
         >
           <IconSend size={15} stroke={1.75} aria-hidden="true" />
-          <span>{testing ? 'Menguji...' : 'Uji Webhook HMAC-SHA256'}</span>
+          <span>{testing ? 'Menguji...' : 'Uji Webhook'}</span>
         </button>
       </div>
 
@@ -95,9 +92,8 @@ export default function AdminWebhooks() {
       <div className="rounded-box border border-base-300 bg-base-100 p-5 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className={`badge badge-sm ${secretConfigured ? 'badge-success badge-soft' : 'badge-warning'}`}>
-            {secretConfigured ? 'Verifikasi HMAC-SHA256 Aktif' : 'Webhook Secret Belum Diatur'}
+            {secretConfigured ? 'Secret Aktif' : 'Secret Belum Diatur'}
           </span>
-          <span className="text-xs text-base-content/60">Header: X-Payhook-Signature &amp; X-Payhook-Timestamp</span>
         </div>
 
         <div className="join w-full">
@@ -132,7 +128,7 @@ export default function AdminWebhooks() {
         </div>
 
         <p className="text-xs text-base-content/65">
-          Arahkan aplikasi Payhook / forwarder notifikasi DANA Bisnis Anda ke endpoint di atas dengan metode <code>POST</code> dan signature HMAC-SHA256. Nominal pembayaran (termasuk 3 digit kode unik) akan dicocokkan otomatis dengan pesanan pending.
+          Pasang URL di atas pada pengaturan Payhook (metode <code>POST</code>).
         </p>
       </div>
 
@@ -204,7 +200,6 @@ export default function AdminWebhooks() {
         open={selectedPayload !== null}
         onClose={() => setSelectedPayload(null)}
         title="Payload Webhook"
-        subtitle="Isi JSON mentah yang diterima dari PayHook"
         icon={
           <span className="flex size-9 items-center justify-center rounded-lg bg-primary/12 text-primary">
             <IconCode size={19} stroke={1.75} aria-hidden="true" />

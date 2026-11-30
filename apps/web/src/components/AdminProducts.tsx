@@ -333,7 +333,7 @@ export default function AdminProducts() {
       }
       setDetailStocks((prev) => prev.map((s) => (s.id === item.id ? data.stock! : s)));
       setEditingStockId(null);
-      setDetailNotice(`Item #${displayIndex} diperbarui dan dienkripsi ulang.`);
+      setDetailNotice(`Item #${displayIndex} diperbarui.`);
     } catch (err) {
       setDetailError(err instanceof Error ? err.message : 'Gagal memperbarui kode stok.');
     } finally {
@@ -486,10 +486,10 @@ export default function AdminProducts() {
       if (!res.ok || !data.ok) throw new Error(data.error?.message ?? 'Gagal menyimpan stok.');
       setStockTarget(null);
       setStockLines('');
-      setNotice(`${data.added} item stok terenkripsi AES-256-GCM ditambahkan.`);
+      setNotice(`${data.added} item stok ditambahkan.`);
       await loadProducts();
       if (detailTarget && detailTarget.id === targetId) {
-        setDetailNotice(`${data.added} item stok baru ditambahkan.`);
+        setDetailNotice(`${data.added} item stok ditambahkan.`);
         await loadDetailStocks(targetId);
       }
     } catch (err) {
@@ -608,9 +608,6 @@ export default function AdminProducts() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Produk &amp; Stok</h1>
-          <p className="text-xs text-base-content/60">
-            Kelola katalog produk digital, kategori, serta stok terenkripsi AES-256-GCM.
-          </p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -838,7 +835,6 @@ export default function AdminProducts() {
         open={formOpen}
         onClose={() => setFormOpen(false)}
         title={editingId ? 'Edit Produk' : 'Tambah Produk Baru'}
-        subtitle="Kelola detail, kategori, harga, dan tipe pengiriman digital"
         icon={
           <span className="flex size-9 items-center justify-center rounded-lg bg-primary/12 text-primary">
             <IconPackage size={19} stroke={1.75} aria-hidden="true" />
@@ -937,13 +933,13 @@ export default function AdminProducts() {
           </div>
 
           <label className="form-control block">
-            <span className="label-text text-xs font-semibold">Deskripsi Singkat</span>
+            <span className="label-text text-xs font-semibold">Deskripsi (opsional)</span>
             <textarea
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className="textarea textarea-sm mt-1 w-full"
-              placeholder="Jelaskan manfaat dan cara penggunaan produk..."
+              placeholder="Keterangan singkat produk..."
             />
           </label>
 
@@ -978,7 +974,7 @@ export default function AdminProducts() {
           {deliveryType === 'reusable_link' && (
             <label className="form-control block">
               <span className="label-text text-xs font-semibold">
-                Link / Konten Digital Terenkripsi {editingId ? '(kosongkan jika tidak diubah)' : ''}
+                Link / Konten Digital {editingId ? '(kosongkan jika tidak diubah)' : ''}
               </span>
               <textarea
                 rows={2}
@@ -998,7 +994,7 @@ export default function AdminProducts() {
               onChange={(e) => setIsActive(e.target.checked)}
               className="toggle toggle-success toggle-sm"
             />
-            <span className="text-xs font-medium">Tampilkan di Katalog Storefront</span>
+            <span className="text-xs font-medium">Tampilkan di Katalog</span>
           </label>
         </form>
       </BottomSheetModal>
@@ -1007,8 +1003,7 @@ export default function AdminProducts() {
       <BottomSheetModal
         open={categoryModalOpen}
         onClose={() => setCategoryModalOpen(false)}
-        title="Kelola Pilihan Kategori"
-        subtitle="Tambah atau hapus opsi kategori pada dropdown produk"
+        title="Kelola Kategori"
         icon={
           <span className="flex size-9 items-center justify-center rounded-lg bg-primary/12 text-primary">
             <IconTag size={19} stroke={1.75} aria-hidden="true" />
@@ -1182,13 +1177,9 @@ export default function AdminProducts() {
                     {formatRp(detailTarget.price)}
                   </div>
 
-                  {detailTarget.description ? (
+                  {detailTarget.description && (
                     <p className="text-xs leading-relaxed text-base-content/75">
                       {detailTarget.description}
-                    </p>
-                  ) : (
-                    <p className="text-xs italic text-base-content/50">
-                      Belum ada deskripsi produk.
                     </p>
                   )}
                 </div>
@@ -1217,13 +1208,13 @@ export default function AdminProducts() {
                 </div>
               ) : (
                 <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-base-300/80 pt-3 text-xs">
-                  <span className="text-base-content/70">Status Konten Digital Terenkripsi</span>
+                  <span className="text-base-content/70">Status Konten Digital</span>
                   <span
                     className={`badge badge-xs ${
                       detailTarget.hasReusableContent ? 'badge-success badge-soft' : 'badge-warning'
                     }`}
                   >
-                    {detailTarget.hasReusableContent ? 'Siap Kirim (Unlimited)' : 'Konten Kosong'}
+                    {detailTarget.hasReusableContent ? 'Siap Kirim' : 'Kosong'}
                   </span>
                 </div>
               )}
@@ -1330,7 +1321,7 @@ export default function AdminProducts() {
                                         <strong>
                                           {item.status === 'sold' ? 'Terjual' : 'Reserved'}
                                         </strong>{' '}
-                                        — perubahan akan langsung memperbarui data stok terenkripsi.
+                                        — perubahan akan langsung memperbarui data stok.
                                       </span>
                                     </div>
                                   )}
@@ -1449,7 +1440,7 @@ export default function AdminProducts() {
         open={stockTarget !== null}
         onClose={() => setStockTarget(null)}
         title={stockTarget ? `Tambah Stok: ${stockTarget.name}` : 'Tambah Stok'}
-        subtitle="1 kode lisensi / akun per baris (dienkripsi AES-256-GCM)"
+        subtitle="1 item per baris"
         icon={
           <span className="flex size-9 items-center justify-center rounded-lg bg-primary/12 text-primary">
             <IconStackPush size={19} stroke={1.75} aria-hidden="true" />
@@ -1469,7 +1460,7 @@ export default function AdminProducts() {
               className="btn btn-primary btn-sm gap-1.5"
             >
               <IconLock size={15} stroke={1.75} aria-hidden="true" />
-              <span>{savingStock ? 'Mengenkripsi...' : 'Simpan Stok Terenkripsi'}</span>
+              <span>{savingStock ? 'Menyimpan...' : 'Simpan Stok'}</span>
             </button>
           </div>
         }

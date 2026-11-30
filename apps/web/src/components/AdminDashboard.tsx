@@ -66,8 +66,7 @@ export default function AdminDashboard() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Ringkasan Toko</h1>
-          <p className="text-xs text-base-content/60">Pantau performa penjualan, stok, dan keamanan real-time.</p>
+          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Ringkasan</h1>
         </div>
         <a
           href="/admin/produk"
@@ -85,18 +84,18 @@ export default function AdminDashboard() {
         <div className="alert alert-warning items-start text-xs">
           <IconAlertTriangle size={18} stroke={1.75} className="mt-0.5 shrink-0" aria-hidden="true" />
           <div>
-            <div className="font-bold">Lengkapi Konfigurasi Pembayaran Produksi:</div>
+            <div className="font-bold">Konfigurasi pembayaran belum lengkap:</div>
             <ul className="mt-1 list-disc pl-4">
               {!data.readiness.qrisConfigured && (
                 <li>
-                  Tempel payload QRIS Statis DANA Bisnis di{' '}
+                  Isi payload QRIS di{' '}
                   <a href="/admin/pengaturan" className="link font-semibold">
                     Pengaturan → Payhook &amp; QRIS
                   </a>
                 </li>
               )}
               {!data.readiness.payhookSecretConfigured && (
-                <li>Atur Payhook Webhook Secret untuk verifikasi HMAC-SHA256 otomatis.</li>
+                <li>Atur Payhook Webhook Secret di Pengaturan.</li>
               )}
             </ul>
           </div>

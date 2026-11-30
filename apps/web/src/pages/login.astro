@@ -34,17 +34,16 @@ const googleReady = isGoogleAuthConfigured(env);
           </span>
           <div>
             <h1 class="text-lg font-bold tracking-tight">Masuk ke TokoHijau</h1>
-            <p class="text-xs text-base-content/60">Autentikasi aman via Google SSO</p>
           </div>
         </div>
 
         <p class="mt-4 text-sm leading-relaxed text-base-content/70">
-          Gunakan akun Google Anda agar riwayat pesanan dan produk digital tersimpan aman.
+          Masuk dengan akun Google untuk menyimpan riwayat pesanan.
         </p>
 
         {!googleReady && (
           <div class="alert alert-warning mt-4 text-xs">
-            <span>Google SSO sedang dikonfigurasi oleh admin server.</span>
+            <span>Login Google belum tersedia.</span>
           </div>
         )}
 

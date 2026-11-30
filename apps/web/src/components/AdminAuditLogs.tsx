@@ -94,10 +94,7 @@ export default function AdminAuditLogs() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Log Audit Admin</h1>
-          <p className="text-xs text-base-content/60">
-            Riwayat perubahan produk, stok terenkripsi, pesanan, kupon, dan konfigurasi sistem.
-          </p>
+          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Log Audit</h1>
         </div>
         <button
           type="button"

@@ -602,7 +602,9 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
         <div className="th-fade-up mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Katalog Digital</h1>
-            <p className="mt-1 text-sm text-base-content/65">{config.tagline}</p>
+            {config.tagline && (
+              <p className="mt-1 text-sm text-base-content/65">{config.tagline}</p>
+            )}
           </div>
 
           <label className="input input-sm flex w-full items-center gap-2 border-base-300 bg-base-100 sm:w-72">
@@ -610,7 +612,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             <input
               type="text"
               inputMode="search"
-              placeholder="Ketik untuk cari produk..."
+              placeholder="Cari produk..."
               aria-label="Cari produk secara langsung"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -680,14 +682,14 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
         ) : filteredProducts.length === 0 ? (
           <div className="th-fade-up rounded-box border border-base-300 bg-base-100 px-6 py-14 text-center">
             <p className="text-base font-semibold">
-              {search.trim() ? 'Produk tidak ditemukan' : 'Belum ada produk tersedia'}
+              {search.trim() ? 'Produk tidak ditemukan' : 'Belum ada produk'}
             </p>
             <p className="mt-1.5 text-sm text-base-content/60">
               {search.trim()
-                ? 'Coba kata kunci lain atau lihat semua kategori.'
+                ? 'Coba kata kunci lain atau pilih kategori Semua.'
                 : isAdmin
-                  ? 'Tambahkan produk pertama Anda melalui Panel Admin.'
-                  : 'Produk digital baru akan segera hadir di sini.'}
+                  ? 'Tambahkan produk melalui Panel Admin.'
+                  : 'Belum ada produk yang tersedia saat ini.'}
             </p>
             {search.trim() ? (
               <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -752,7 +754,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                     </div>
                   )}
 
-                  <div className="card-body gap-2 p-5">
+                  <div className="card-body flex flex-col gap-2 p-5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-medium text-base-content/55">
                         {product.category}
@@ -771,11 +773,13 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                     <h2 className="line-clamp-1 text-[15px] font-bold tracking-tight">
                       {product.name}
                     </h2>
-                    <p className="line-clamp-2 min-h-9 text-xs leading-relaxed text-base-content/65">
-                      {product.description || 'Otomatis terkirim ke akun Anda setelah pembayaran QRIS lunas.'}
-                    </p>
+                    {product.description && (
+                      <p className="line-clamp-2 text-xs leading-relaxed text-base-content/65">
+                        {product.description}
+                      </p>
+                    )}
 
-                    <div className="mt-2 flex items-center justify-between gap-2 border-t border-base-300/60 pt-3.5">
+                    <div className="mt-auto flex items-center justify-between gap-2 border-t border-base-300/60 pt-3.5">
                       <div className="text-base font-bold tracking-tight text-primary tabular-nums">
                         {formatRp(product.price)}
                       </div>
@@ -850,9 +854,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       {/* Clean Minimal Footer */}
       <footer className="mt-10 border-t border-base-300 bg-base-100">
         <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs text-base-content/60 sm:flex-row sm:px-6">
-          <div>
-            <span className="font-semibold text-base-content">{config.storeName}</span> · Produk Digital Otomatis via QRIS
-          </div>
+          <div className="font-semibold text-base-content">{config.storeName}</div>
           <div className="flex flex-wrap items-center justify-center gap-4">
             <button
               type="button"
@@ -969,7 +971,6 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
         open={checkoutOpen}
         onClose={() => setCheckoutOpen(false)}
         title="Checkout & QRIS"
-        subtitle="Pembayaran otomatis via QRIS DANA Bisnis"
         icon={
           <span className="flex size-9 items-center justify-center rounded-lg bg-primary/12 text-primary">
             <IconQrcode size={19} stroke={1.75} aria-hidden="true" />
@@ -1058,7 +1059,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
           <div key="step-summary" className="th-step-in space-y-4">
             {!config.qrisConfigured && (
               <div className="alert alert-warning text-xs">
-                <span>QRIS DANA Bisnis belum dikonfigurasi oleh admin toko.</span>
+                <span>Pembayaran QRIS belum diatur oleh admin.</span>
               </div>
             )}
 
@@ -1119,7 +1120,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
               )}
               <div className="mt-1 flex justify-between text-xs text-base-content/60">
                 <span>Kode Unik QRIS</span>
-                <span>Otomatis (+Rp 1..999)</span>
+                <span>+Rp 1..999</span>
               </div>
               <div className="divider my-2" />
               <div className="flex justify-between text-base font-bold">
@@ -1143,7 +1144,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
 
             {activeOrder.status === 'expired' ? (
               <div className="alert alert-error text-xs">
-                <span>Waktu pembayaran habis. Stok sudah dilepas — silakan buat pesanan baru.</span>
+                <span>Waktu pembayaran habis. Silakan buat pesanan baru.</span>
               </div>
             ) : (
               <>
@@ -1161,19 +1162,19 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
 
                 <div className="rounded-box border border-primary/30 bg-primary/8 p-3.5">
                   <div className="text-xs text-base-content/70">
-                    Total Bayar Tepat (termasuk kode unik +{activeOrder.uniqueCode})
+                    Total Bayar (kode unik +{activeOrder.uniqueCode})
                   </div>
                   <div className="mt-0.5 text-2xl font-extrabold text-primary tabular-nums">
                     {formatRp(activeOrder.totalAmount)}
                   </div>
                   <p className="mt-1 text-[11px] text-base-content/65">
-                    Pindai dengan DANA, GoPay, OVO, ShopeePay, atau Mobile Banking.
+                    Scan dengan e-wallet atau mobile banking.
                   </p>
                 </div>
 
                 <div className="flex items-center justify-center gap-2 text-xs text-base-content/60">
                   <span className="loading loading-spinner loading-xs text-primary" />
-                  Memeriksa pembayaran otomatis setiap 5 detik...
+                  Menunggu pembayaran...
                 </div>
 
                 {qrisStatusMsg && (
@@ -1197,7 +1198,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
         {checkoutStep === 'done' && activeOrder && (
           <div key="step-done" className="th-step-in space-y-4">
             <div className="th-pop alert alert-success text-sm">
-              <span>Pembayaran lunas! Produk digital Anda siap digunakan.</span>
+              <span>Pembayaran diterima.</span>
             </div>
             <div className="space-y-2">
               {activeOrder.deliveries.map((del) => (
@@ -1239,7 +1240,6 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
         open={ordersOpen}
         onClose={() => setOrdersOpen(false)}
         title="Pesanan Saya"
-        subtitle="Riwayat file & kode produk digital Anda"
         icon={
           <span className="flex size-9 items-center justify-center rounded-lg bg-primary/12 text-primary">
             <IconReceipt size={19} stroke={1.75} aria-hidden="true" />
@@ -1343,12 +1343,11 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
         </div>
       </BottomSheetModal>
 
-      {/* Login Modal (100% synchronized with /login page) */}
+      {/* Login Modal */}
       <BottomSheetModal
         open={loginOpen}
         onClose={() => setLoginOpen(false)}
         title={`Masuk ke ${config.storeName}`}
-        subtitle="Autentikasi aman via Google SSO"
         icon={
           <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-sm font-extrabold text-primary-content">
             TH
@@ -1359,11 +1358,11 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       >
         <div className="space-y-4">
           <p className="text-sm leading-relaxed text-base-content/70">
-            Gunakan akun Google Anda agar riwayat pesanan dan produk digital tersimpan aman.
+            Masuk dengan akun Google untuk menyimpan riwayat pesanan.
           </p>
           {!config.googleAuthConfigured && (
             <div className="alert alert-warning text-xs">
-              <span>Google SSO sedang dikonfigurasi oleh admin server.</span>
+              <span>Login Google belum tersedia.</span>
             </div>
           )}
           {loginError && <div className="alert alert-error text-xs">{loginError}</div>}
@@ -1400,8 +1399,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       <BottomSheetModal
         open={faqOpen}
         onClose={() => setFaqOpen(false)}
-        title="Bantuan Singkat"
-        subtitle="Pertanyaan umum seputar pembelian & QRIS"
+        title="Bantuan"
         icon={
           <span className="flex size-9 items-center justify-center rounded-lg bg-primary/12 text-primary">
             <IconHelpCircle size={19} stroke={1.75} aria-hidden="true" />
@@ -1414,45 +1412,45 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
           <div className="collapse collapse-arrow border border-base-300 bg-base-200/40">
             <input type="radio" name="tokohijau-faq" defaultChecked />
             <div className="collapse-title py-3 text-sm font-semibold">
-              Bagaimana cara membeli produk?
+              Cara membeli produk
             </div>
             <div className="collapse-content text-xs leading-relaxed text-base-content/75">
               <p>
-                Masuk dengan Google, klik Beli pada produk pilihan Anda, pindai QRIS sesuai nominal tepat, dan file/kode langsung tersedia begitu pembayaran terkonfirmasi.
+                Login dengan Google, pilih produk, lalu bayar sesuai nominal QRIS. Produk muncul di menu Pesanan setelah dibayar.
               </p>
             </div>
           </div>
           <div className="collapse collapse-arrow border border-base-300 bg-base-200/40">
             <input type="radio" name="tokohijau-faq" />
             <div className="collapse-title py-3 text-sm font-semibold">
-              Berapa lama batas waktu pembayaran QRIS?
+              Batas waktu bayar QRIS
             </div>
             <div className="collapse-content text-xs leading-relaxed text-base-content/75">
               <p>
-                Setiap transaksi QRIS berlaku selama 15 menit. Jika sudah bayar tetapi status belum berubah, gunakan tombol &ldquo;Cek Status Sekarang&rdquo; atau &ldquo;Sudah Bayar? Minta Cek Admin&rdquo;.
+                Berlaku 15 menit. Jika sudah bayar tapi status belum berubah, klik &ldquo;Cek Status Sekarang&rdquo; atau &ldquo;Minta Cek Admin&rdquo;.
               </p>
             </div>
           </div>
           <div className="collapse collapse-arrow border border-base-300 bg-base-200/40">
             <input type="radio" name="tokohijau-faq" />
             <div className="collapse-title py-3 text-sm font-semibold">
-              Di mana produk yang sudah dibeli tersimpan?
+              Melihat produk yang sudah dibeli
             </div>
             <div className="collapse-content text-xs leading-relaxed text-base-content/75">
               <p>
-                Buka menu Pesanan di bar atas kapan saja. Semua kode dan link tersimpan aman terenkripsi di akun Google Anda.
+                Buka menu Pesanan di bagian atas untuk melihat riwayat kode atau link produk Anda.
               </p>
             </div>
           </div>
           <div className="collapse collapse-arrow border border-base-300 bg-base-200/40">
             <input type="radio" name="tokohijau-faq" />
             <div className="collapse-title py-3 text-sm font-semibold">
-              Butuh bantuan lebih lanjut?
+              Kontak bantuan
             </div>
             <div className="collapse-content text-xs leading-relaxed text-base-content/75">
               <p>
                 Hubungi {config.supportEmail || 'admin toko'}
-                {config.supportWhatsapp ? ` atau WhatsApp ${config.supportWhatsapp}` : ''} dengan menyertakan nomor invoice pesanan Anda.
+                {config.supportWhatsapp ? ` atau WhatsApp ${config.supportWhatsapp}` : ''} dengan menyertakan nomor invoice.
               </p>
             </div>
           </div>
