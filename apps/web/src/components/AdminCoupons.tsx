@@ -2,8 +2,6 @@ import {
   IconDeviceFloppy,
   IconPlus,
   IconTicket,
-  IconToggleLeft,
-  IconToggleRight,
   IconTrash,
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -24,6 +22,7 @@ interface AdminCoupon {
 export default function AdminCoupons() {
   const [coupons, setCoupons] = useState<AdminCoupon[]>([]);
   const [loading, setLoading] = useState(true);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [code, setCode] = useState('');
   const [discountType, setDiscountType] = useState<'percent' | 'fixed'>('percent');
@@ -78,13 +77,31 @@ export default function AdminCoupons() {
   };
 
   const toggleActive = async (c: AdminCoupon) => {
-    await fetch(`/api/admin/coupons/${c.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify({ isActive: !c.isActive }),
-    });
-    await load();
+    const nextActive = !c.isActive;
+    setTogglingId(c.id);
+    setError('');
+    setCoupons((prev) =>
+      prev.map((item) => (item.id === c.id ? { ...item, isActive: nextActive } : item)),
+    );
+    try {
+      const res = await fetch(`/api/admin/coupons/${c.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ isActive: nextActive }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: { message?: string } };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error?.message ?? 'Gagal mengubah status kupon.');
+      }
+    } catch (err) {
+      setCoupons((prev) =>
+        prev.map((item) => (item.id === c.id ? { ...item, isActive: c.isActive } : item)),
+      );
+      setError(err instanceof Error ? err.message : 'Gagal mengubah status kupon.');
+    } finally {
+      setTogglingId(null);
+    }
   };
 
   const deleteCoupon = async (c: AdminCoupon) => {
@@ -153,29 +170,22 @@ export default function AdminCoupons() {
                     {c.usedCount} / {c.maxUses ?? '∞'}
                   </td>
                   <td>
-                    <span className={`badge badge-xs ${c.isActive ? 'badge-success badge-soft' : 'badge-ghost'}`}>
-                      {c.isActive ? 'Aktif' : 'Nonaktif'}
+                    <span
+                      className="tooltip tooltip-top"
+                      data-tip={c.isActive ? 'Aktif — klik untuk nonaktifkan' : 'Nonaktif — klik untuk aktifkan'}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={c.isActive}
+                        disabled={togglingId === c.id}
+                        onChange={() => void toggleActive(c)}
+                        aria-label={c.isActive ? `Nonaktifkan kupon ${c.code}` : `Aktifkan kupon ${c.code}`}
+                        className="toggle toggle-success toggle-sm"
+                      />
                     </span>
                   </td>
                   <td className="text-right">
                     <div className="flex justify-end gap-1">
-                      <span
-                        className="tooltip tooltip-left"
-                        data-tip={c.isActive ? 'Nonaktifkan' : 'Aktifkan'}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => toggleActive(c)}
-                          aria-label={c.isActive ? `Nonaktifkan kupon ${c.code}` : `Aktifkan kupon ${c.code}`}
-                          className="btn btn-ghost btn-xs btn-square"
-                        >
-                          {c.isActive ? (
-                            <IconToggleRight size={18} stroke={1.75} className="text-success" aria-hidden="true" />
-                          ) : (
-                            <IconToggleLeft size={18} stroke={1.75} className="opacity-60" aria-hidden="true" />
-                          )}
-                        </button>
-                      </span>
                       <span className="tooltip tooltip-left" data-tip="Hapus Kupon">
                         <button
                           type="button"

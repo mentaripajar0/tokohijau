@@ -92,6 +92,7 @@ export default function AdminProducts() {
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('Semua');
   const [loading, setLoading] = useState(true);
+  const [togglingProductId, setTogglingProductId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -514,6 +515,40 @@ export default function AdminProducts() {
     await loadProducts();
   };
 
+  const handleToggleActive = async (p: AdminProduct) => {
+    const nextActive = !p.isActive;
+    setTogglingProductId(p.id);
+    setError('');
+    setProducts((prev) =>
+      prev.map((item) => (item.id === p.id ? { ...item, isActive: nextActive } : item)),
+    );
+    setDetailTarget((prev) =>
+      prev && prev.id === p.id ? { ...prev, isActive: nextActive } : prev,
+    );
+    try {
+      const res = await fetch(`/api/admin/products/${p.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ isActive: nextActive }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: { message?: string } };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error?.message ?? 'Gagal mengubah status produk.');
+      }
+    } catch (err) {
+      setProducts((prev) =>
+        prev.map((item) => (item.id === p.id ? { ...item, isActive: p.isActive } : item)),
+      );
+      setDetailTarget((prev) =>
+        prev && prev.id === p.id ? { ...prev, isActive: p.isActive } : prev,
+      );
+      setError(err instanceof Error ? err.message : 'Gagal mengubah status produk.');
+    } finally {
+      setTogglingProductId(null);
+    }
+  };
+
   const stockCounts =
     detailTarget && detailTarget.deliveryType === 'unique_stock'
       ? detailStocks.length > 0 || !loadingDetailStocks
@@ -744,11 +779,17 @@ export default function AdminProducts() {
                   </td>
                   <td>
                     <span
-                      className={`badge badge-xs ${
-                        p.isActive ? 'badge-success badge-soft' : 'badge-ghost'
-                      }`}
+                      className="tooltip tooltip-top"
+                      data-tip={p.isActive ? 'Aktif — klik untuk nonaktifkan' : 'Nonaktif — klik untuk aktifkan'}
                     >
-                      {p.isActive ? 'Aktif' : 'Nonaktif'}
+                      <input
+                        type="checkbox"
+                        checked={p.isActive}
+                        disabled={togglingProductId === p.id}
+                        onChange={() => void handleToggleActive(p)}
+                        aria-label={p.isActive ? `Nonaktifkan ${p.name}` : `Aktifkan ${p.name}`}
+                        className="toggle toggle-success toggle-sm"
+                      />
                     </span>
                   </td>
                   <td className="text-right">
@@ -950,12 +991,12 @@ export default function AdminProducts() {
             </label>
           )}
 
-          <label className="flex cursor-pointer items-center gap-2 pt-1">
+          <label className="flex cursor-pointer items-center gap-2.5 pt-1">
             <input
               type="checkbox"
               checked={isActive}
               onChange={(e) => setIsActive(e.target.checked)}
-              className="checkbox checkbox-primary checkbox-sm"
+              className="toggle toggle-success toggle-sm"
             />
             <span className="text-xs font-medium">Tampilkan di Katalog Storefront</span>
           </label>
