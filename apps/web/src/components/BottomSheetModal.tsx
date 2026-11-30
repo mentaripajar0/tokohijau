@@ -1,12 +1,24 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
+export type ModalSize = 'sm' | 'md' | 'lg' | 'xl';
+
 interface BottomSheetModalProps {
   open: boolean;
   onClose: () => void;
-  maxWidthClass?: string;
+  title: string;
+  subtitle?: string;
+  icon?: ReactNode;
+  size?: ModalSize;
   closeLabel?: string;
   children: ReactNode;
 }
+
+const SIZE_CLASSES: Record<ModalSize, string> = {
+  sm: 'sm:max-w-sm',
+  md: 'sm:max-w-md',
+  lg: 'sm:max-w-lg',
+  xl: 'sm:max-w-2xl',
+};
 
 const FLICK_MIN_DISTANCE_PX = 28;
 const FLICK_MIN_VELOCITY = 0.42; // px per ms
@@ -27,7 +39,10 @@ function rubberBandUp(absDy: number): number {
 export default function BottomSheetModal({
   open,
   onClose,
-  maxWidthClass = 'max-w-md',
+  title,
+  subtitle,
+  icon,
+  size = 'md',
   closeLabel = 'Tutup',
   children,
 }: BottomSheetModalProps) {
@@ -40,7 +55,6 @@ export default function BottomSheetModal({
 
   const [mounted, setMounted] = useState(open);
 
-  // Sync mount/unmount and run smooth GPU entry transition (no CSS keyframe fill-mode lock!)
   useEffect(() => {
     if (open) {
       closingRef.current = false;
@@ -66,7 +80,9 @@ export default function BottomSheetModal({
           : 210;
 
       box.style.transition = `transform ${durationMs}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${durationMs}ms ease`;
-      box.style.transform = isDesktop ? 'translate3d(0, 12px, 0) scale(0.96)' : 'translate3d(0, 100%, 0)';
+      box.style.transform = isDesktop
+        ? 'translate3d(0, 12px, 0) scale(0.96)'
+        : 'translate3d(0, 100%, 0)';
       box.style.opacity = isDesktop ? '0' : '0.9';
 
       if (backdrop) {
@@ -84,7 +100,7 @@ export default function BottomSheetModal({
     }
   }, []);
 
-  // Entry animation + Escape key + body overscroll lock
+  // Entry transition + Escape key + body overscroll lock
   useEffect(() => {
     if (!mounted || !open) return;
     const box = boxRef.current;
@@ -103,7 +119,6 @@ export default function BottomSheetModal({
       backdrop.style.transition = 'none';
       backdrop.style.opacity = '0';
 
-      // Double rAF guarantees initial off-screen frame paints before transitioning in
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           if (closingRef.current || !boxRef.current || !backdropRef.current) return;
@@ -128,7 +143,7 @@ export default function BottomSheetModal({
     };
   }, [mounted, open, animateClose]);
 
-  // Direct non-passive touch & pointer listeners for true 60-120fps 1:1 realtime drag
+  // Direct non-passive GPU touch & pointer tracking for 60-120fps 1:1 realtime drag
   useEffect(() => {
     if (!mounted || !open) return;
     const box = boxRef.current;
@@ -137,6 +152,7 @@ export default function BottomSheetModal({
     let active = false;
     let dragging = false;
     let lockedHorizontal = false;
+    let startedOnHandle = false;
     let startX = 0;
     let startY = 0;
     let currentDy = 0;
@@ -179,7 +195,10 @@ export default function BottomSheetModal({
 
     const beginDrag = (clientX: number, clientY: number, target: EventTarget | null) => {
       if (closingRef.current) return;
-      if (hasScrolledParent(target, box)) {
+      const el = target instanceof HTMLElement ? target : null;
+      startedOnHandle = Boolean(el?.closest('[data-sheet-drag-zone]'));
+
+      if (!startedOnHandle && hasScrolledParent(target, box)) {
         active = false;
         return;
       }
@@ -206,8 +225,7 @@ export default function BottomSheetModal({
           return;
         }
         if (Math.abs(dy) < 5) return;
-        // Only start dragging upward if user started on the grab handle area; downward starts anywhere at scrollTop=0
-        if (dy < 0 && startY - box.getBoundingClientRect().top > 64) {
+        if (dy < 0 && !startedOnHandle) {
           active = false;
           return;
         }
@@ -222,7 +240,6 @@ export default function BottomSheetModal({
       const dt = now - lastTime;
       if (dt > 0) {
         const instantV = (clientY - lastY) / dt;
-        // Smooth exponential moving average of velocity for natural flick detection
         recentVelocity = recentVelocity * 0.4 + instantV * 0.6;
         lastY = clientY;
         lastTime = now;
@@ -266,11 +283,10 @@ export default function BottomSheetModal({
 
     const onTouchEnd = () => endDrag();
 
-    // Pointer fallback for mouse dragging the grab handle (e.g. desktop or DevTools touch)
     const onPointerDown = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
       const target = e.target as HTMLElement | null;
-      if (!target?.closest('[data-sheet-handle]')) return;
+      if (!target?.closest('[data-sheet-drag-zone]') || target.closest('button')) return;
       beginDrag(e.clientX, e.clientY, e.target);
     };
     const onPointerMove = (e: PointerEvent) => {
@@ -307,30 +323,48 @@ export default function BottomSheetModal({
     <dialog open className="modal modal-open modal-bottom sm:modal-middle">
       <div
         ref={boxRef}
-        className={`th-sheet-interactive modal-box ${maxWidthClass} border border-base-300 p-6 overscroll-contain will-change-transform`}
+        className={`th-sheet-interactive modal-box flex max-h-[85dvh] w-full max-w-none flex-col overflow-hidden rounded-t-2xl rounded-b-none border-x-0 border-b-0 border-t border-base-300 bg-base-100 p-0 shadow-xl overscroll-contain will-change-transform sm:rounded-2xl sm:border ${SIZE_CLASSES[size]}`}
       >
-        {/* Interactive swipe-down grab handle (touch-action: none so drag starts instantly) */}
+        {/* Unified Drag Zone + Aligned Header */}
         <div
-          data-sheet-handle
-          className="mx-auto -mt-2 mb-3 flex cursor-grab touch-none justify-center py-2 active:cursor-grabbing sm:hidden"
-          aria-hidden="true"
+          data-sheet-drag-zone
+          className="shrink-0 touch-none border-b border-base-300/70 px-5 pb-3.5 pt-2.5 sm:px-6 sm:pt-5"
         >
-          <span
-            ref={handleBarRef}
-            className="h-1 w-10 rounded-full bg-base-300 transition-all duration-150"
-          />
+          <div className="mx-auto mb-2.5 flex justify-center sm:hidden" aria-hidden="true">
+            <span
+              ref={handleBarRef}
+              className="h-1 w-10 rounded-full bg-base-300 transition-all duration-150"
+            />
+          </div>
+
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              {icon && <div className="shrink-0">{icon}</div>}
+              <div className="min-w-0">
+                <h2 className="truncate text-base font-bold tracking-tight sm:text-lg">
+                  {title}
+                </h2>
+                {subtitle && (
+                  <p className="mt-0.5 truncate text-xs text-base-content/60">{subtitle}</p>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => animateClose()}
+              className="btn btn-circle btn-ghost btn-sm -mr-1.5 -mt-0.5 shrink-0"
+              aria-label={closeLabel}
+            >
+              ✕
+            </button>
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => animateClose()}
-          className="btn btn-circle btn-ghost btn-sm absolute right-3 top-3"
-          aria-label={closeLabel}
-        >
-          ✕
-        </button>
-
-        {children}
+        {/* Scrollable Content Body with Mobile Safe Area */}
+        <div className="flex-1 overflow-y-auto px-5 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-5">
+          {children}
+        </div>
       </div>
 
       <div

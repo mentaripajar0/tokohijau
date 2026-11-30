@@ -766,20 +766,21 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
         </div>
       </footer>
 
-      {/* Cart Modal (Swipe down to close on mobile) */}
+      {/* Cart Modal (Unified Full-Width Mobile Bottom Sheet) */}
       <BottomSheetModal
         open={cartOpen}
         onClose={() => setCartOpen(false)}
-        maxWidthClass="max-w-md"
+        title={`Keranjang (${cartCount})`}
+        subtitle={cartCount > 0 ? `${cartCount} produk siap checkout` : 'Pilih produk dari katalog'}
+        size="md"
         closeLabel="Tutup keranjang"
       >
-        <h2 className="text-lg font-bold tracking-tight">Keranjang ({cartCount})</h2>
         {cart.length === 0 ? (
           <p className="py-10 text-center text-sm text-base-content/60">
             Keranjang masih kosong.
           </p>
         ) : (
-          <div className="mt-4 space-y-3">
+          <div className="space-y-3">
             {cart.map((entry) => (
               <div
                 key={entry.product.id}
@@ -836,12 +837,12 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       <BottomSheetModal
         open={checkoutOpen}
         onClose={() => setCheckoutOpen(false)}
-        maxWidthClass="max-w-lg"
+        title="Checkout & QRIS"
+        subtitle="Pembayaran otomatis via QRIS DANA Bisnis"
+        size="lg"
         closeLabel="Tutup checkout"
       >
-        <h3 className="text-lg font-bold tracking-tight">Checkout &amp; QRIS</h3>
-
-        <ul className="steps steps-horizontal my-4 w-full text-xs">
+        <ul className="steps steps-horizontal mb-4 w-full text-xs">
           <li className="step step-primary font-medium">Ringkasan</li>
           <li className={`step ${checkoutStep !== 'summary' ? 'step-primary font-medium' : ''}`}>
             QRIS
@@ -949,7 +950,6 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
               </div>
             ) : (
               <>
-                {/* Dedicated white quiet-zone container so QR scans reliably even in Dark Mode */}
                 <div className="mx-auto w-56 rounded-2xl border border-base-300 bg-white p-3.5 shadow-xs">
                   {activeOrder.qrisSvg ? (
                     <div
@@ -1073,15 +1073,12 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       <BottomSheetModal
         open={ordersOpen}
         onClose={() => setOrdersOpen(false)}
-        maxWidthClass="max-w-lg"
+        title="Pesanan Saya"
+        subtitle="Riwayat file & kode produk digital Anda"
+        size="lg"
         closeLabel="Tutup pesanan"
       >
-        <h3 className="text-lg font-bold tracking-tight">Pesanan Saya</h3>
-        <p className="text-xs text-base-content/60">
-          Riwayat file &amp; kode produk digital Anda
-        </p>
-
-        <div className="mt-4 max-h-96 space-y-3 overflow-y-auto pr-1">
+        <div className="space-y-3">
           {loadingOrders ? (
             <div className="py-10 text-center">
               <span className="loading loading-spinner loading-md text-primary" />
@@ -1165,17 +1162,23 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
         </div>
       </BottomSheetModal>
 
-      {/* Login Modal */}
+      {/* Login Modal (100% synchronized with /login page) */}
       <BottomSheetModal
         open={loginOpen}
         onClose={() => setLoginOpen(false)}
-        maxWidthClass="max-w-sm"
+        title={`Masuk ke ${config.storeName}`}
+        subtitle="Autentikasi aman via Google SSO"
+        icon={
+          <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-sm font-extrabold text-primary-content">
+            TH
+          </span>
+        }
+        size="sm"
         closeLabel="Tutup login"
       >
-        <h3 className="text-lg font-bold tracking-tight">Masuk ke {config.storeName}</h3>
-        <div className="mt-4 space-y-4">
-          <p className="text-sm text-base-content/70">
-            Masuk pakai akun Google agar riwayat file dan kode lisensi Anda tersimpan aman.
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed text-base-content/70">
+            Gunakan akun Google Anda agar riwayat pesanan dan produk digital tersimpan aman.
           </p>
           {!config.googleAuthConfigured && (
             <div className="alert alert-warning text-xs">
@@ -1219,11 +1222,12 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       <BottomSheetModal
         open={faqOpen}
         onClose={() => setFaqOpen(false)}
-        maxWidthClass="max-w-lg"
+        title="Bantuan Singkat"
+        subtitle="Pertanyaan umum seputar pembelian & QRIS"
+        size="lg"
         closeLabel="Tutup bantuan"
       >
-        <h3 className="text-lg font-bold tracking-tight">Bantuan Singkat</h3>
-        <div className="mt-4 space-y-2">
+        <div className="space-y-2">
           <div className="collapse collapse-arrow border border-base-300 bg-base-200/40">
             <input type="radio" name="tokohijau-faq" defaultChecked />
             <div className="collapse-title py-3 text-sm font-semibold">

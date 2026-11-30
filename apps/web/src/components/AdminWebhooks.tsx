@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import BottomSheetModal from './BottomSheetModal';
 
 interface WebhookLog {
   id: string;
@@ -183,24 +184,18 @@ export default function AdminWebhooks() {
         </table>
       </div>
 
-      {selectedPayload !== null && (
-        <dialog open className="modal modal-open">
-          <div className="th-sheet-box modal-box max-w-2xl border border-base-300 p-6">
-            <button
-              type="button"
-              onClick={() => setSelectedPayload(null)}
-              className="btn btn-circle btn-ghost btn-sm absolute right-3 top-3"
-            >
-              ✕
-            </button>
-            <h3 className="text-base font-bold">Payload Webhook</h3>
-            <pre className="mt-3 max-h-80 overflow-auto rounded-box bg-base-200 p-3 font-mono text-xs">
-              {selectedPayload}
-            </pre>
-          </div>
-          <div className="modal-backdrop" onClick={() => setSelectedPayload(null)} />
-        </dialog>
-      )}
+      <BottomSheetModal
+        open={selectedPayload !== null}
+        onClose={() => setSelectedPayload(null)}
+        title="Payload Webhook"
+        subtitle="Isi JSON mentah yang diterima dari PayHook"
+        size="xl"
+        closeLabel="Tutup payload"
+      >
+        <pre className="max-h-80 overflow-auto rounded-box border border-base-300 bg-base-200 p-3.5 font-mono text-xs">
+          {selectedPayload}
+        </pre>
+      </BottomSheetModal>
     </div>
   );
 }

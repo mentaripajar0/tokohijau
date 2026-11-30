@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import BottomSheetModal from './BottomSheetModal';
 
 interface AdminCoupon {
   id: string;
@@ -164,106 +165,100 @@ export default function AdminCoupons() {
         </table>
       </div>
 
-      {formOpen && (
-        <dialog open className="modal modal-open modal-bottom sm:modal-middle">
-          <div className="th-sheet-box modal-box max-w-md border border-base-300 p-6">
-            <button
-              type="button"
-              onClick={() => setFormOpen(false)}
-              className="btn btn-circle btn-ghost btn-sm absolute right-3 top-3"
-            >
-              ✕
-            </button>
-            <h3 className="text-lg font-bold">Tambah Kupon Baru</h3>
-            <form onSubmit={handleCreate} className="mt-4 space-y-3">
-              <label className="form-control block">
-                <span className="label-text text-xs font-semibold">Kode Kupon</span>
-                <input
-                  type="text"
-                  required
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  placeholder="HIJAU10"
-                  className="input input-sm mt-1 w-full font-mono uppercase"
-                />
-              </label>
+      <BottomSheetModal
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        title="Tambah Kupon Baru"
+        subtitle="Buat promo potongan persen atau nominal tetap"
+        size="md"
+        closeLabel="Tutup form kupon"
+      >
+        <form onSubmit={handleCreate} className="space-y-3">
+          <label className="form-control block">
+            <span className="label-text text-xs font-semibold">Kode Kupon</span>
+            <input
+              type="text"
+              required
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              placeholder="HIJAU10"
+              className="input input-sm mt-1 w-full font-mono uppercase"
+            />
+          </label>
 
-              <div className="grid grid-cols-2 gap-3">
-                <label className="form-control">
-                  <span className="label-text text-xs font-semibold">Tipe Diskon</span>
-                  <select
-                    value={discountType}
-                    onChange={(e) => setDiscountType(e.target.value as 'percent' | 'fixed')}
-                    className="select select-sm mt-1 w-full"
-                  >
-                    <option value="percent">Persen (%)</option>
-                    <option value="fixed">Nominal (Rp)</option>
-                  </select>
-                </label>
-                <label className="form-control">
-                  <span className="label-text text-xs font-semibold">Nilai</span>
-                  <input
-                    type="number"
-                    required
-                    min={1}
-                    value={discountValue}
-                    onChange={(e) => setDiscountValue(e.target.value)}
-                    className="input input-sm mt-1 w-full"
-                  />
-                </label>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <label className="form-control">
-                  <span className="label-text text-xs font-semibold">Min. Belanja (Rp)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    value={minPurchase}
-                    onChange={(e) => setMinPurchase(e.target.value)}
-                    className="input input-sm mt-1 w-full"
-                  />
-                </label>
-                <label className="form-control">
-                  <span className="label-text text-xs font-semibold">Kuota Pakai (opsional)</span>
-                  <input
-                    type="number"
-                    min={1}
-                    value={maxUses}
-                    onChange={(e) => setMaxUses(e.target.value)}
-                    placeholder="Tak terbatas"
-                    className="input input-sm mt-1 w-full"
-                  />
-                </label>
-              </div>
-
-              {discountType === 'percent' && (
-                <label className="form-control block">
-                  <span className="label-text text-xs font-semibold">Maks. Potongan Rp (opsional)</span>
-                  <input
-                    type="number"
-                    min={1}
-                    value={maxDiscount}
-                    onChange={(e) => setMaxDiscount(e.target.value)}
-                    placeholder="Contoh: 25000"
-                    className="input input-sm mt-1 w-full"
-                  />
-                </label>
-              )}
-
-              <div className="modal-action">
-                <button type="button" onClick={() => setFormOpen(false)} className="btn btn-ghost btn-sm">
-                  Batal
-                </button>
-                <button type="submit" className="btn btn-primary btn-sm">
-                  Simpan Kupon
-                </button>
-              </div>
-            </form>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="form-control">
+              <span className="label-text text-xs font-semibold">Tipe Diskon</span>
+              <select
+                value={discountType}
+                onChange={(e) => setDiscountType(e.target.value as 'percent' | 'fixed')}
+                className="select select-sm mt-1 w-full"
+              >
+                <option value="percent">Persen (%)</option>
+                <option value="fixed">Nominal (Rp)</option>
+              </select>
+            </label>
+            <label className="form-control">
+              <span className="label-text text-xs font-semibold">Nilai</span>
+              <input
+                type="number"
+                required
+                min={1}
+                value={discountValue}
+                onChange={(e) => setDiscountValue(e.target.value)}
+                className="input input-sm mt-1 w-full"
+              />
+            </label>
           </div>
-          <div className="modal-backdrop" onClick={() => setFormOpen(false)} />
-        </dialog>
-      )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <label className="form-control">
+              <span className="label-text text-xs font-semibold">Min. Belanja (Rp)</span>
+              <input
+                type="number"
+                min={0}
+                value={minPurchase}
+                onChange={(e) => setMinPurchase(e.target.value)}
+                className="input input-sm mt-1 w-full"
+              />
+            </label>
+            <label className="form-control">
+              <span className="label-text text-xs font-semibold">Kuota Pakai (opsional)</span>
+              <input
+                type="number"
+                min={1}
+                value={maxUses}
+                onChange={(e) => setMaxUses(e.target.value)}
+                placeholder="Tak terbatas"
+                className="input input-sm mt-1 w-full"
+              />
+            </label>
+          </div>
+
+          {discountType === 'percent' && (
+            <label className="form-control block">
+              <span className="label-text text-xs font-semibold">Maks. Potongan Rp (opsional)</span>
+              <input
+                type="number"
+                min={1}
+                value={maxDiscount}
+                onChange={(e) => setMaxDiscount(e.target.value)}
+                placeholder="Contoh: 25000"
+                className="input input-sm mt-1 w-full"
+              />
+            </label>
+          )}
+
+          <div className="flex justify-end gap-2 pt-3">
+            <button type="button" onClick={() => setFormOpen(false)} className="btn btn-ghost btn-sm">
+              Batal
+            </button>
+            <button type="submit" className="btn btn-primary btn-sm">
+              Simpan Kupon
+            </button>
+          </div>
+        </form>
+      </BottomSheetModal>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import BottomSheetModal from './BottomSheetModal';
 
 interface AdminProduct {
   id: string;
@@ -311,189 +312,174 @@ export default function AdminProducts() {
       </div>
 
       {/* Create / Edit Modal */}
-      {formOpen && (
-        <dialog open className="modal modal-open modal-bottom sm:modal-middle">
-          <div className="th-sheet-box modal-box max-w-lg border border-base-300 p-6">
-            <button
-              type="button"
-              onClick={() => setFormOpen(false)}
-              className="btn btn-circle btn-ghost btn-sm absolute right-3 top-3"
-            >
-              ✕
-            </button>
-            <h3 className="text-lg font-bold">
-              {editingId ? 'Edit Produk' : 'Tambah Produk Baru'}
-            </h3>
-            <form onSubmit={handleSaveProduct} className="mt-4 space-y-3">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="form-control">
-                  <span className="label-text text-xs font-semibold">Nama Produk</span>
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Contoh: Voucher Canva Pro 1 Bulan"
-                    className="input input-sm mt-1 w-full"
-                  />
-                </label>
-                <label className="form-control">
-                  <span className="label-text text-xs font-semibold">Kategori</span>
-                  <input
-                    type="text"
-                    required
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    placeholder="Ebook / Voucher / Template"
-                    className="input input-sm mt-1 w-full"
-                  />
-                </label>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="form-control">
-                  <span className="label-text text-xs font-semibold">Harga (Rp)</span>
-                  <input
-                    type="number"
-                    required
-                    min={1000}
-                    value={price}
-                    onChange={(e) => setPrice(e.target.value)}
-                    className="input input-sm mt-1 w-full"
-                  />
-                </label>
-                <label className="form-control">
-                  <span className="label-text text-xs font-semibold">Tipe Pengiriman Digital</span>
-                  <select
-                    value={deliveryType}
-                    onChange={(e) =>
-                      setDeliveryType(e.target.value as 'unique_stock' | 'reusable_link')
-                    }
-                    className="select select-sm mt-1 w-full"
-                  >
-                    <option value="unique_stock">Kode / Akun Unik (1 item per beli)</option>
-                    <option value="reusable_link">Link Download / File Instan (unlimited)</option>
-                  </select>
-                </label>
-              </div>
-
-              <label className="form-control block">
-                <span className="label-text text-xs font-semibold">Deskripsi Singkat</span>
-                <textarea
-                  rows={2}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  className="textarea textarea-sm mt-1 w-full"
-                  placeholder="Jelaskan manfaat dan cara penggunaan produk..."
-                />
-              </label>
-
-              <div className="space-y-1.5">
-                <label className="form-control block">
-                  <span className="label-text text-xs font-semibold">URL Gambar Produk (HTTPS, opsional)</span>
-                  <input
-                    type="url"
-                    value={imageUrl}
-                    onChange={(e) => setImageUrl(e.target.value)}
-                    placeholder="https://res.cloudinary.com/..."
-                    className="input input-sm mt-1 w-full"
-                  />
-                </label>
-                {cloudinary.cloudName && cloudinary.uploadPreset && (
-                  <label className="btn btn-outline btn-xs">
-                    {uploadingImg ? 'Mengunggah...' : 'Upload via Cloudinary'}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) void handleUploadCloudinary(f);
-                      }}
-                    />
-                  </label>
-                )}
-              </div>
-
-              {deliveryType === 'reusable_link' && (
-                <label className="form-control block">
-                  <span className="label-text text-xs font-semibold">
-                    Link / Konten Digital Terenkripsi {editingId ? '(kosongkan jika tidak diubah)' : ''}
-                  </span>
-                  <textarea
-                    rows={2}
-                    required={!editingId}
-                    value={reusableContent}
-                    onChange={(e) => setReusableContent(e.target.value)}
-                    placeholder="https://drive.google.com/... atau instruksi akses file"
-                    className="textarea textarea-sm mt-1 w-full font-mono text-xs"
-                  />
-                </label>
-              )}
-
-              <label className="flex cursor-pointer items-center gap-2 pt-1">
-                <input
-                  type="checkbox"
-                  checked={isActive}
-                  onChange={(e) => setIsActive(e.target.checked)}
-                  className="checkbox checkbox-primary checkbox-sm"
-                />
-                <span className="text-xs font-medium">Tampilkan di Katalog Storefront</span>
-              </label>
-
-              <div className="modal-action">
-                <button type="button" onClick={() => setFormOpen(false)} className="btn btn-ghost btn-sm">
-                  Batal
-                </button>
-                <button type="submit" disabled={saving} className="btn btn-primary btn-sm">
-                  {saving ? 'Menyimpan...' : 'Simpan Produk'}
-                </button>
-              </div>
-            </form>
+      <BottomSheetModal
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        title={editingId ? 'Edit Produk' : 'Tambah Produk Baru'}
+        subtitle="Kelola detail, harga, dan metode pengiriman digital"
+        size="lg"
+        closeLabel="Tutup form produk"
+      >
+        <form onSubmit={handleSaveProduct} className="space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="form-control">
+              <span className="label-text text-xs font-semibold">Nama Produk</span>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Contoh: Voucher Canva Pro 1 Bulan"
+                className="input input-sm mt-1 w-full"
+              />
+            </label>
+            <label className="form-control">
+              <span className="label-text text-xs font-semibold">Kategori</span>
+              <input
+                type="text"
+                required
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                placeholder="Ebook / Voucher / Template"
+                className="input input-sm mt-1 w-full"
+              />
+            </label>
           </div>
-          <div className="modal-backdrop" onClick={() => setFormOpen(false)} />
-        </dialog>
-      )}
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="form-control">
+              <span className="label-text text-xs font-semibold">Harga (Rp)</span>
+              <input
+                type="number"
+                required
+                min={1000}
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+                className="input input-sm mt-1 w-full"
+              />
+            </label>
+            <label className="form-control">
+              <span className="label-text text-xs font-semibold">Tipe Pengiriman Digital</span>
+              <select
+                value={deliveryType}
+                onChange={(e) =>
+                  setDeliveryType(e.target.value as 'unique_stock' | 'reusable_link')
+                }
+                className="select select-sm mt-1 w-full"
+              >
+                <option value="unique_stock">Kode / Akun Unik (1 item per beli)</option>
+                <option value="reusable_link">Link Download / File Instan (unlimited)</option>
+              </select>
+            </label>
+          </div>
+
+          <label className="form-control block">
+            <span className="label-text text-xs font-semibold">Deskripsi Singkat</span>
+            <textarea
+              rows={2}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="textarea textarea-sm mt-1 w-full"
+              placeholder="Jelaskan manfaat dan cara penggunaan produk..."
+            />
+          </label>
+
+          <div className="space-y-1.5">
+            <label className="form-control block">
+              <span className="label-text text-xs font-semibold">URL Gambar Produk (HTTPS, opsional)</span>
+              <input
+                type="url"
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="https://res.cloudinary.com/..."
+                className="input input-sm mt-1 w-full"
+              />
+            </label>
+            {cloudinary.cloudName && cloudinary.uploadPreset && (
+              <label className="btn btn-outline btn-xs">
+                {uploadingImg ? 'Mengunggah...' : 'Upload via Cloudinary'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleUploadCloudinary(f);
+                  }}
+                />
+              </label>
+            )}
+          </div>
+
+          {deliveryType === 'reusable_link' && (
+            <label className="form-control block">
+              <span className="label-text text-xs font-semibold">
+                Link / Konten Digital Terenkripsi {editingId ? '(kosongkan jika tidak diubah)' : ''}
+              </span>
+              <textarea
+                rows={2}
+                required={!editingId}
+                value={reusableContent}
+                onChange={(e) => setReusableContent(e.target.value)}
+                placeholder="https://drive.google.com/... atau instruksi akses file"
+                className="textarea textarea-sm mt-1 w-full font-mono text-xs"
+              />
+            </label>
+          )}
+
+          <label className="flex cursor-pointer items-center gap-2 pt-1">
+            <input
+              type="checkbox"
+              checked={isActive}
+              onChange={(e) => setIsActive(e.target.checked)}
+              className="checkbox checkbox-primary checkbox-sm"
+            />
+            <span className="text-xs font-medium">Tampilkan di Katalog Storefront</span>
+          </label>
+
+          <div className="flex justify-end gap-2 pt-3">
+            <button type="button" onClick={() => setFormOpen(false)} className="btn btn-ghost btn-sm">
+              Batal
+            </button>
+            <button type="submit" disabled={saving} className="btn btn-primary btn-sm">
+              {saving ? 'Menyimpan...' : 'Simpan Produk'}
+            </button>
+          </div>
+        </form>
+      </BottomSheetModal>
 
       {/* Bulk Stock Modal */}
-      {stockTarget && (
-        <dialog open className="modal modal-open modal-bottom sm:modal-middle">
-          <div className="modal-box max-w-lg p-6">
+      <BottomSheetModal
+        open={stockTarget !== null}
+        onClose={() => setStockTarget(null)}
+        title={stockTarget ? `Tambah Stok: ${stockTarget.name}` : 'Tambah Stok'}
+        subtitle="1 kode lisensi / akun per baris (dienkripsi AES-256-GCM)"
+        size="lg"
+        closeLabel="Tutup tambah stok"
+      >
+        <div className="space-y-4">
+          <textarea
+            rows={6}
+            value={stockLines}
+            onChange={(e) => setStockLines(e.target.value)}
+            placeholder={'KODE-001-ABCD\nKODE-002-EFGH\nemail@domain.com | password123'}
+            className="textarea w-full font-mono text-xs"
+          />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setStockTarget(null)} className="btn btn-ghost btn-sm">
+              Batal
+            </button>
             <button
               type="button"
-              onClick={() => setStockTarget(null)}
-              className="btn btn-circle btn-ghost btn-sm absolute right-3 top-3"
+              disabled={savingStock}
+              onClick={handleAddStock}
+              className="btn btn-primary btn-sm"
             >
-              ✕
+              {savingStock ? 'Mengenkripsi...' : 'Simpan Stok Terenkripsi'}
             </button>
-            <h3 className="text-lg font-bold">Tambah Stok: {stockTarget.name}</h3>
-            <p className="mt-1 text-xs text-base-content/60">
-              Masukkan 1 kode lisensi / akun per baris. Setiap baris akan dienkripsi AES-256-GCM sebelum disimpan ke D1.
-            </p>
-            <textarea
-              rows={6}
-              value={stockLines}
-              onChange={(e) => setStockLines(e.target.value)}
-              placeholder={'KODE-001-ABCD\nKODE-002-EFGH\nemail@domain.com | password123'}
-              className="textarea mt-3 w-full font-mono text-xs"
-            />
-            <div className="modal-action">
-              <button type="button" onClick={() => setStockTarget(null)} className="btn btn-ghost btn-sm">
-                Batal
-              </button>
-              <button
-                type="button"
-                disabled={savingStock}
-                onClick={handleAddStock}
-                className="btn btn-primary btn-sm"
-              >
-                {savingStock ? 'Mengenkripsi...' : 'Simpan Stok Terenkripsi'}
-              </button>
-            </div>
           </div>
-          <div className="modal-backdrop" onClick={() => setStockTarget(null)} />
-        </dialog>
-      )}
+        </div>
+      </BottomSheetModal>
     </div>
   );
 }

@@ -197,8 +197,11 @@ body {
   }
 }
 
-.th-sheet-interactive {
+.th-sheet-interactive,
+.modal.modal-open .modal-box.th-sheet-interactive {
   animation: none !important;
+  translate: none !important;
+  scale: none !important;
   touch-action: pan-y;
 }
 
