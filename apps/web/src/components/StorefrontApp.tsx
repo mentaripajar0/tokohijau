@@ -27,6 +27,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { readStoredCart, writeStoredCart } from '../lib/cartStorage';
 import type { PublicProduct, SessionUser, StorePublicConfig } from '../types';
 import BottomSheetModal from './BottomSheetModal';
+import NotificationBell from './NotificationBell';
 import SupportChatWidget from './SupportChatWidget';
 import ThemeToggle from './ThemeToggle';
 
@@ -121,6 +122,8 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [orders, setOrders] = useState<BuyerOrder[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
+  const [activeOrderCount, setActiveOrderCount] = useState(0);
+  const [notifRefreshTick, setNotifRefreshTick] = useState(0);
 
   const [loginOpen, setLoginOpen] = useState(false);
   const [loginBusy, setLoginBusy] = useState(false);
@@ -193,6 +196,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       const data = (await res.json()) as { ok?: boolean; orders?: BuyerOrder[] };
       if (data.ok && Array.isArray(data.orders)) {
         setOrders(data.orders);
+        setActiveOrderCount(data.orders.filter((o) => o.status === 'pending').length);
       }
     } finally {
       setLoadingOrders(false);
@@ -464,6 +468,8 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       setCouponInput('');
       setQrisStatusMsg(null);
       setCheckoutStep('qris');
+      setActiveOrderCount((c) => c + 1);
+      setNotifRefreshTick((n) => n + 1);
       void fetchProducts();
     } catch (err) {
       setCheckoutError(err instanceof Error ? err.message : 'Gagal membuat pesanan.');
@@ -480,6 +486,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
     setCheckoutOpen(false);
     setActiveOrder(null);
     setQrisStatusMsg(null);
+    setNotifRefreshTick((n) => n + 1);
     void fetchProducts();
     void fetchOrders();
   };
@@ -580,6 +587,20 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             <ThemeToggle />
 
             {user && (
+              <NotificationBell
+                scope="buyer"
+                enabled={Boolean(user)}
+                refreshTrigger={notifRefreshTick}
+                onCountsChange={({ activeOrderCount: count }) => setActiveOrderCount(count)}
+                onNewNotification={(item) => {
+                  if (item.type === 'order_paid' || item.type === 'order_expired') {
+                    void fetchOrders();
+                  }
+                }}
+              />
+            )}
+
+            {user && (
               <span className="tooltip tooltip-bottom th-tip-mobile-only" data-tip="Pesanan Saya">
                 <button
                   type="button"
@@ -587,11 +608,21 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                     setOrdersOpen(true);
                     void fetchOrders();
                   }}
-                  aria-label="Pesanan Saya"
-                  className="btn btn-ghost btn-sm btn-square sm:w-auto sm:gap-1.5 sm:px-3 sm:text-xs sm:font-medium"
+                  aria-label={
+                    activeOrderCount > 0 ? `Pesanan Saya (${activeOrderCount} aktif)` : 'Pesanan Saya'
+                  }
+                  className="btn btn-ghost btn-sm btn-square relative sm:w-auto sm:gap-1.5 sm:px-3 sm:text-xs sm:font-medium"
                 >
                   <IconReceipt size={18} stroke={1.75} aria-hidden="true" />
                   <span className="hidden sm:inline">Pesanan</span>
+                  {activeOrderCount > 0 && (
+                    <span
+                      key={activeOrderCount}
+                      className="th-pop badge badge-warning badge-xs absolute -right-0.5 -top-0.5 min-w-4 px-1 font-bold tabular-nums sm:static"
+                    >
+                      {activeOrderCount > 99 ? '99+' : activeOrderCount}
+                    </span>
+                  )}
                 </button>
               </span>
             )}
@@ -614,15 +645,15 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                 type="button"
                 onClick={() => setCartOpen(true)}
                 className="btn btn-ghost btn-sm btn-square relative"
-                aria-label="Keranjang belanja"
+                aria-label={cartCount > 0 ? `Keranjang (${cartCount} item)` : 'Keranjang belanja'}
               >
                 <IconShoppingCart size={18} stroke={1.75} aria-hidden="true" />
                 {cartCount > 0 && (
                   <span
                     key={cartCount}
-                    className="th-pop badge badge-primary badge-xs absolute -right-0.5 -top-0.5 tabular-nums"
+                    className="th-pop badge badge-primary badge-xs absolute -right-0.5 -top-0.5 min-w-4 px-1 font-bold tabular-nums"
                   >
-                    {cartCount}
+                    {cartCount > 99 ? '99+' : cartCount}
                   </span>
                 )}
               </button>

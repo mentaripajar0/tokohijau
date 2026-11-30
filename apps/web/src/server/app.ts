@@ -4,6 +4,7 @@ import { createDb } from '../db';
 import {
   auditLogs,
   coupons,
+  notifications,
   orderItems,
   orders,
   products,
@@ -15,6 +16,12 @@ import {
 import type { CloudflareEnv, PublicProduct, SessionUser } from '../types';
 import { getAdminEmailSet } from './auth';
 import { decryptSecret, encryptSecret, signHmacSha256Hex } from './crypto';
+import {
+  createAdminNotification,
+  createBuyerNotification,
+  listAdminNotifications,
+  listBuyerNotifications,
+} from './notifications';
 import {
   cancelPendingOrder,
   confirmOrderPaid,
@@ -701,17 +708,19 @@ export function createApiApp() {
       itemsSummary,
     });
 
+    await createAdminNotification(env, {
+      type: 'payment_check',
+      title: `Permintaan cek bayar ${ord.invoiceCode}`,
+      message: `${ord.userName} meminta konfirmasi pembayaran Rp ${ord.totalAmount.toLocaleString('id-ID')}.`,
+      linkUrl: '/admin/pesanan',
+      referenceId: ord.invoiceCode,
+    });
+
     if (!sent.ok) {
-      return c.json(
-        {
-          error: {
-            code: 'TELEGRAM_NOT_CONFIGURED',
-            message:
-              'Notifikasi Telegram admin belum aktif. Tunggu konfirmasi otomatis atau hubungi bantuan toko.',
-          },
-        },
-        503,
-      );
+      return c.json({
+        ok: true,
+        message: 'Permintaan cek pembayaran sudah dikirim ke notifikasi admin. Mohon tunggu sebentar.',
+      });
     }
 
     return c.json({
@@ -846,17 +855,26 @@ export function createApiApp() {
     await db.insert(supportMessages).values(initialMsg);
 
     const adminUrl = `${(env.APP_URL || new URL(c.req.url).origin).replace(/\/+$/, '')}/admin/tiket`;
-    await sendTelegramSupportTicketAlert(env, {
-      type: 'new',
-      ticketCode,
-      subject: parsed.data.subject,
-      category: parsed.data.category,
-      userName: user.name,
-      userEmail: user.email,
-      invoiceCode: verifiedInvoice,
-      message: parsed.data.message,
-      adminUrl,
-    });
+    await Promise.all([
+      sendTelegramSupportTicketAlert(env, {
+        type: 'new',
+        ticketCode,
+        subject: parsed.data.subject,
+        category: parsed.data.category,
+        userName: user.name,
+        userEmail: user.email,
+        invoiceCode: verifiedInvoice,
+        message: parsed.data.message,
+        adminUrl,
+      }),
+      createAdminNotification(env, {
+        type: 'ticket_created',
+        title: `Tiket baru ${ticketCode}`,
+        message: `${user.name}: ${parsed.data.subject}`,
+        linkUrl: '/admin/tiket',
+        referenceId: ticketId,
+      }),
+    ]);
 
     c.header('Cache-Control', 'no-store');
     return c.json({ ok: true, ticket: newTicket, message: initialMsg }, 201);
@@ -963,17 +981,26 @@ export function createApiApp() {
       .where(eq(supportTickets.id, ticketId));
 
     const adminUrl = `${(env.APP_URL || new URL(c.req.url).origin).replace(/\/+$/, '')}/admin/tiket`;
-    await sendTelegramSupportTicketAlert(env, {
-      type: 'reply',
-      ticketCode: found[0].ticketCode,
-      subject: found[0].subject,
-      category: found[0].category,
-      userName: user.name,
-      userEmail: user.email,
-      invoiceCode: found[0].invoiceCode,
-      message: parsed.data.message,
-      adminUrl,
-    });
+    await Promise.all([
+      sendTelegramSupportTicketAlert(env, {
+        type: 'reply',
+        ticketCode: found[0].ticketCode,
+        subject: found[0].subject,
+        category: found[0].category,
+        userName: user.name,
+        userEmail: user.email,
+        invoiceCode: found[0].invoiceCode,
+        message: parsed.data.message,
+        adminUrl,
+      }),
+      createAdminNotification(env, {
+        type: 'ticket_reply',
+        title: `Balasan tiket ${found[0].ticketCode}`,
+        message: `${user.name}: ${preview}`,
+        linkUrl: '/admin/tiket',
+        referenceId: ticketId,
+      }),
+    ]);
 
     c.header('Cache-Control', 'no-store');
     return c.json({ ok: true, message: msg }, 201);
@@ -1001,6 +1028,118 @@ export function createApiApp() {
 
     c.header('Cache-Control', 'no-store');
     return c.json({ ok: true, ticket: updated[0] });
+  });
+
+  // ==========================================
+  // Buyer In-App Notifications & Active Counters (Auth Required)
+  // ==========================================
+  app.get('/notifications', async (c) => {
+    const user = c.env?.user ?? null;
+    if (!user) {
+      return c.json({ error: { code: 'UNAUTHORIZED', message: 'Silakan login terlebih dahulu.' } }, 401);
+    }
+
+    const env = c.env.env;
+    if (!env?.DB) {
+      return c.json({
+        ok: true,
+        notifications: [],
+        unreadCount: 0,
+        activeOrderCount: 0,
+        openTicketCount: 0,
+      });
+    }
+
+    await releaseExpiredOrders(env);
+    const db = createDb(env.DB);
+
+    const [{ notifications: list, unreadCount }, activeOrderRows, openTicketRows] =
+      await Promise.all([
+        listBuyerNotifications(env, user.id),
+        db
+          .select({ count: sql<number>`count(*)` })
+          .from(orders)
+          .where(and(eq(orders.userId, user.id), eq(orders.status, 'pending'))),
+        db
+          .select({ count: sql<number>`count(*)` })
+          .from(supportTickets)
+          .where(and(eq(supportTickets.userId, user.id), eq(supportTickets.status, 'open'))),
+      ]);
+
+    c.header('Cache-Control', 'no-store');
+    return c.json({
+      ok: true,
+      notifications: list,
+      unreadCount,
+      activeOrderCount: Number(activeOrderRows[0]?.count ?? 0),
+      openTicketCount: Number(openTicketRows[0]?.count ?? 0),
+    });
+  });
+
+  app.patch('/notifications/:id/read', async (c) => {
+    const user = c.env?.user ?? null;
+    if (!user) {
+      return c.json({ error: { code: 'UNAUTHORIZED', message: 'Silakan login terlebih dahulu.' } }, 401);
+    }
+
+    const id = c.req.param('id');
+    const db = createDb(c.env.env.DB);
+    await db
+      .update(notifications)
+      .set({ isRead: true })
+      .where(
+        and(
+          eq(notifications.id, id),
+          eq(notifications.recipientScope, 'buyer'),
+          eq(notifications.userId, user.id),
+        ),
+      );
+
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true });
+  });
+
+  app.post('/notifications/read-all', async (c) => {
+    const user = c.env?.user ?? null;
+    if (!user) {
+      return c.json({ error: { code: 'UNAUTHORIZED', message: 'Silakan login terlebih dahulu.' } }, 401);
+    }
+
+    const db = createDb(c.env.env.DB);
+    await db
+      .update(notifications)
+      .set({ isRead: true })
+      .where(
+        and(
+          eq(notifications.recipientScope, 'buyer'),
+          eq(notifications.userId, user.id),
+          eq(notifications.isRead, false),
+        ),
+      );
+
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true });
+  });
+
+  app.delete('/notifications/clear-read', async (c) => {
+    const user = c.env?.user ?? null;
+    if (!user) {
+      return c.json({ error: { code: 'UNAUTHORIZED', message: 'Silakan login terlebih dahulu.' } }, 401);
+    }
+
+    const db = createDb(c.env.env.DB);
+    await db
+      .delete(notifications)
+      .where(
+        and(
+          eq(notifications.recipientScope, 'buyer'),
+          eq(notifications.userId, user.id),
+          eq(notifications.isRead, true),
+        ),
+      );
+
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true });
   });
 
   // ==========================================
@@ -2066,6 +2205,15 @@ export function createApiApp() {
       })
       .where(eq(supportTickets.id, ticketId));
 
+    await createBuyerNotification(c.env.env, {
+      userId: found[0].userId,
+      type: 'ticket_reply',
+      title: `Balasan admin (${found[0].ticketCode})`,
+      message: preview,
+      linkUrl: '/pesanan',
+      referenceId: ticketId,
+    });
+
     c.header('Cache-Control', 'no-store');
     return c.json({ ok: true, message: msg }, 201);
   });
@@ -2098,6 +2246,17 @@ export function createApiApp() {
       return c.json({ error: { code: 'NOT_FOUND', message: 'Tiket tidak ditemukan.' } }, 404);
     }
 
+    if (parsed.data.status === 'closed') {
+      await createBuyerNotification(env, {
+        userId: updated[0].userId,
+        type: 'ticket_closed',
+        title: `Tiket ${updated[0].ticketCode} selesai`,
+        message: `Tiket "${updated[0].subject}" telah ditandai selesai oleh admin.`,
+        linkUrl: '/pesanan',
+        referenceId: ticketId,
+      });
+    }
+
     await recordAuditLog(env, {
       actorEmail: c.env.user!.email,
       action: `ticket.${parsed.data.status === 'closed' ? 'close' : 'reopen'}`,
@@ -2109,6 +2268,81 @@ export function createApiApp() {
 
     c.header('Cache-Control', 'no-store');
     return c.json({ ok: true, ticket: updated[0] });
+  });
+
+  // ==========================================
+  // Admin In-App Notifications & Active Counters
+  // ==========================================
+  app.get('/admin/notifications', async (c) => {
+    const env = c.env.env;
+    if (!env?.DB) {
+      return c.json({
+        ok: true,
+        notifications: [],
+        unreadCount: 0,
+        pendingOrderCount: 0,
+        unreadTicketCount: 0,
+      });
+    }
+
+    await releaseExpiredOrders(env);
+    const db = createDb(env.DB);
+
+    const [{ notifications: list, unreadCount }, pendingRows, ticketRows] = await Promise.all([
+      listAdminNotifications(env),
+      db
+        .select({ count: sql<number>`count(*)` })
+        .from(orders)
+        .where(eq(orders.status, 'pending')),
+      db
+        .select({
+          totalUnread: sql<number>`coalesce(sum(${supportTickets.unreadByAdmin}), 0)`,
+        })
+        .from(supportTickets)
+        .where(eq(supportTickets.status, 'open')),
+    ]);
+
+    c.header('Cache-Control', 'no-store');
+    return c.json({
+      ok: true,
+      notifications: list,
+      unreadCount,
+      pendingOrderCount: Number(pendingRows[0]?.count ?? 0),
+      unreadTicketCount: Number(ticketRows[0]?.totalUnread ?? 0),
+    });
+  });
+
+  app.patch('/admin/notifications/:id/read', async (c) => {
+    const id = c.req.param('id');
+    const db = createDb(c.env.env.DB);
+    await db
+      .update(notifications)
+      .set({ isRead: true })
+      .where(and(eq(notifications.id, id), eq(notifications.recipientScope, 'admin')));
+
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true });
+  });
+
+  app.post('/admin/notifications/read-all', async (c) => {
+    const db = createDb(c.env.env.DB);
+    await db
+      .update(notifications)
+      .set({ isRead: true })
+      .where(and(eq(notifications.recipientScope, 'admin'), eq(notifications.isRead, false)));
+
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true });
+  });
+
+  app.delete('/admin/notifications/clear-read', async (c) => {
+    const db = createDb(c.env.env.DB);
+    await db
+      .delete(notifications)
+      .where(and(eq(notifications.recipientScope, 'admin'), eq(notifications.isRead, true)));
+
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true });
   });
 
   app.notFound((c) => {

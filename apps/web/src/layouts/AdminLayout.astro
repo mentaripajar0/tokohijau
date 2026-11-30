@@ -15,6 +15,7 @@ import {
   IconSun,
   IconTicket,
 } from '@tabler/icons-react';
+import NotificationBell from '../components/NotificationBell';
 import '../styles/global.css';
 
 interface Props {
@@ -85,7 +86,8 @@ const navItems = [
               </a>
             </span>
           </div>
-          <div class="flex items-center gap-1.5 sm:gap-2">
+          <div class="flex items-center gap-1 sm:gap-1.5">
+            <NotificationBell client:load scope="admin" />
             <span id="admin-theme-tip" class="tooltip tooltip-bottom" data-tip="Tema Gelap">
               <button
                 id="admin-theme-toggle"
@@ -147,7 +149,19 @@ const navItems = [
                   {item.key === 'webhook' && <IconBolt size={17} stroke={1.75} className="opacity-80" aria-hidden="true" />}
                   {item.key === 'audit' && <IconHistory size={17} stroke={1.75} className="opacity-80" aria-hidden="true" />}
                   {item.key === 'pengaturan' && <IconSettings size={17} stroke={1.75} className="opacity-80" aria-hidden="true" />}
-                  <span>{item.label}</span>
+                  <span class="flex-1">{item.label}</span>
+                  {item.key === 'pesanan' && (
+                    <span
+                      data-admin-badge="pesanan"
+                      class="badge badge-warning badge-xs hidden min-w-4 px-1 font-bold tabular-nums"
+                    />
+                  )}
+                  {item.key === 'tiket' && (
+                    <span
+                      data-admin-badge="tiket"
+                      class="badge badge-error badge-xs hidden min-w-4 px-1 font-bold tabular-nums"
+                    />
+                  )}
                 </a>
               </li>
             ))}

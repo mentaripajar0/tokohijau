@@ -467,5 +467,78 @@ describe('Telegram Bot Webhook Security', () => {
     );
     expect(custAdminStatus.status).toBe(403);
   });
+
+  it('enforces auth boundaries on buyer and admin notification APIs', async () => {
+    const app = createApiApp();
+    const anonCtx = { env: dummyEnv, user: null, isAdmin: false };
+    const customerCtx = {
+      env: dummyEnv,
+      user: {
+        id: 'u1',
+        email: 'buyer@example.com',
+        name: 'Buyer',
+        emailVerified: true,
+        role: 'customer' as const,
+      },
+      isAdmin: false,
+    };
+    const adminCtx = {
+      env: dummyEnv,
+      user: {
+        id: 'a1',
+        email: 'admin@example.com',
+        name: 'Admin',
+        emailVerified: true,
+        role: 'admin' as const,
+      },
+      isAdmin: true,
+    };
+
+    const anonBuyerNotif = await app.fetch(
+      new Request('https://tokohijau.test/api/notifications'),
+      anonCtx,
+    );
+    expect(anonBuyerNotif.status).toBe(401);
+
+    const anonReadAll = await app.fetch(
+      new Request('https://tokohijau.test/api/notifications/read-all', { method: 'POST' }),
+      anonCtx,
+    );
+    expect(anonReadAll.status).toBe(401);
+
+    const custBuyerNotif = await app.fetch(
+      new Request('https://tokohijau.test/api/notifications'),
+      customerCtx,
+    );
+    expect(custBuyerNotif.status).toBe(200);
+    const custBody = (await custBuyerNotif.json()) as {
+      ok: boolean;
+      unreadCount: number;
+      activeOrderCount: number;
+    };
+    expect(custBody.ok).toBe(true);
+    expect(custBody.unreadCount).toBe(0);
+    expect(custBody.activeOrderCount).toBe(0);
+
+    const custAdminNotif = await app.fetch(
+      new Request('https://tokohijau.test/api/admin/notifications'),
+      customerCtx,
+    );
+    expect(custAdminNotif.status).toBe(403);
+
+    const verifiedAdminNotif = await app.fetch(
+      new Request('https://tokohijau.test/api/admin/notifications'),
+      adminCtx,
+    );
+    expect(verifiedAdminNotif.status).toBe(200);
+    const adminBody = (await verifiedAdminNotif.json()) as {
+      ok: boolean;
+      unreadCount: number;
+      pendingOrderCount: number;
+    };
+    expect(adminBody.ok).toBe(true);
+    expect(adminBody.unreadCount).toBe(0);
+    expect(adminBody.pendingOrderCount).toBe(0);
+  });
 });
 

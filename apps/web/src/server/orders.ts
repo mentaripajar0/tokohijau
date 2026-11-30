@@ -10,6 +10,7 @@ import {
 } from '../db/schema';
 import type { CloudflareEnv, SessionUser } from '../types';
 import { decryptSecret } from './crypto';
+import { createAdminNotification, createBuyerNotification } from './notifications';
 import { buildDynamicQris, renderQrisSvg } from './qris';
 import { pruneExpiredOperationalData } from './rate-limit';
 import { getStaticQrisPayload } from './settings';
@@ -40,7 +41,7 @@ export async function releaseExpiredOrders(env: CloudflareEnv): Promise<void> {
   const db = createDb(env.DB);
 
   const expired = await db
-    .select({ id: orders.id })
+    .select({ id: orders.id, userId: orders.userId, invoiceCode: orders.invoiceCode })
     .from(orders)
     .where(and(eq(orders.status, 'pending'), lte(orders.expiresAt, now)));
 
@@ -60,6 +61,17 @@ export async function releaseExpiredOrders(env: CloudflareEnv): Promise<void> {
       reservedUntil: null,
     })
     .where(and(inArray(productStocks.reservedOrderId, ids), eq(productStocks.status, 'reserved')));
+
+  for (const ord of expired) {
+    await createBuyerNotification(env, {
+      userId: ord.userId,
+      type: 'order_expired',
+      title: `Pesanan ${ord.invoiceCode} kedaluwarsa`,
+      message: 'Batas waktu pembayaran QRIS telah habis. Buat pesanan baru jika masih berminat.',
+      linkUrl: '/pesanan',
+      referenceId: ord.invoiceCode,
+    });
+  }
 }
 
 export async function evaluateCoupon(
@@ -326,6 +338,25 @@ export async function createCheckoutOrder(
 
   const qrisSvg = await renderQrisSvg(dynamicQris);
 
+  const formattedTotal = `Rp ${totalAmount.toLocaleString('id-ID')}`;
+  await Promise.all([
+    createBuyerNotification(env, {
+      userId: user.id,
+      type: 'order_created',
+      title: `Pesanan ${invoiceCode} menunggu pembayaran`,
+      message: `Total bayar QRIS ${formattedTotal}. Selesaikan sebelum batas waktu 15 menit.`,
+      linkUrl: '/pesanan',
+      referenceId: invoiceCode,
+    }),
+    createAdminNotification(env, {
+      type: 'order_created',
+      title: `Pesanan baru ${invoiceCode}`,
+      message: `${user.name} membuat pesanan senilai ${formattedTotal}.`,
+      linkUrl: '/admin/pesanan',
+      referenceId: invoiceCode,
+    }),
+  ]);
+
   return {
     id: orderId,
     invoiceCode,
@@ -404,6 +435,17 @@ export async function cancelPendingOrder(
     .update(productStocks)
     .set({ status: 'available', reservedOrderId: null, reservedUntil: null })
     .where(and(eq(productStocks.reservedOrderId, ord.id), eq(productStocks.status, 'reserved')));
+
+  await createBuyerNotification(env, {
+    userId: ord.userId,
+    type: 'order_cancelled',
+    title: `Pesanan ${ord.invoiceCode} dibatalkan`,
+    message: ownerUserId
+      ? 'Anda telah membatalkan pesanan ini.'
+      : 'Pesanan dibatalkan oleh admin toko.',
+    linkUrl: '/pesanan',
+    referenceId: ord.invoiceCode,
+  });
 
   return { cancelled: true, invoiceCode: ord.invoiceCode };
 }
@@ -508,6 +550,43 @@ export async function confirmOrderPaid(
     )
       .bind(order.couponCode)
       .run();
+  }
+
+  const formattedTotal = `Rp ${order.totalAmount.toLocaleString('id-ID')}`;
+  await Promise.all([
+    createBuyerNotification(env, {
+      userId: order.userId,
+      type: 'order_paid',
+      title: `Pembayaran ${order.invoiceCode} lunas`,
+      message: 'Produk digital dan invoice Anda sudah siap di halaman Pesanan.',
+      linkUrl: '/pesanan',
+      referenceId: order.invoiceCode,
+    }),
+    createAdminNotification(env, {
+      type: 'order_paid',
+      title: `Pembayaran diterima ${order.invoiceCode}`,
+      message: `${order.userName} menyelesaikan pembayaran ${formattedTotal}.`,
+      linkUrl: '/admin/pesanan',
+      referenceId: order.invoiceCode,
+    }),
+  ]);
+
+  // Alert admin if any fulfilled unique_stock product now has 0 remaining available stock
+  const uniqueItems = items.filter((it) => it.deliveryType === 'unique_stock');
+  for (const item of uniqueItems) {
+    const [remRow] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(productStocks)
+      .where(and(eq(productStocks.productId, item.productId), eq(productStocks.status, 'available')));
+    if (Number(remRow?.count ?? 0) === 0) {
+      await createAdminNotification(env, {
+        type: 'stock_low',
+        title: `Stok habis: ${item.productName}`,
+        message: 'Stok produk ini telah habis setelah transaksi terakhir. Tambahkan stok baru di Panel Admin.',
+        linkUrl: '/admin/produk',
+        referenceId: item.productId,
+      });
+    }
   }
 
   return { alreadyPaid: false, orderId: order.id, invoiceCode: order.invoiceCode };

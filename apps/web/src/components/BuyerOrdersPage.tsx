@@ -24,6 +24,7 @@ import { readStoredCart } from '../lib/cartStorage';
 import type { SessionUser, StorePublicConfig } from '../types';
 import BottomSheetModal from './BottomSheetModal';
 import InvoiceDocument from './InvoiceDocument';
+import NotificationBell from './NotificationBell';
 import SupportChatWidget from './SupportChatWidget';
 import ThemeToggle from './ThemeToggle';
 
@@ -121,6 +122,7 @@ export default function BuyerOrdersPage({
   const [search, setSearch] = useState('');
 
   const [cartCount, setCartCount] = useState(0);
+  const [notifRefreshTick, setNotifRefreshTick] = useState(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
 
@@ -317,6 +319,7 @@ export default function BuyerOrdersPage({
         setQrisOrder(null);
       }
       await fetchAll();
+      setNotifRefreshTick((n) => n + 1);
     } finally {
       setCancellingId(null);
     }
@@ -420,6 +423,17 @@ export default function BuyerOrdersPage({
           <div className="flex items-center gap-1 sm:gap-1.5">
             <ThemeToggle />
 
+            <NotificationBell
+              scope="buyer"
+              enabled={true}
+              refreshTrigger={notifRefreshTick}
+              onNewNotification={(item) => {
+                if (item.type.startsWith('order_') || item.type.startsWith('ticket_')) {
+                  void fetchAll();
+                }
+              }}
+            />
+
             <a
               href="/"
               className="btn btn-ghost btn-sm gap-1.5 px-2.5 text-xs font-medium"
@@ -427,6 +441,30 @@ export default function BuyerOrdersPage({
               <IconShoppingBag size={17} stroke={1.75} aria-hidden="true" />
               <span className="hidden sm:inline">Katalog</span>
             </a>
+
+            <span className="tooltip tooltip-bottom th-tip-mobile-only" data-tip="Pesanan Saya">
+              <a
+                href="/pesanan"
+                aria-current="page"
+                aria-label={
+                  pendingOrders.length > 0
+                    ? `Pesanan Saya (${pendingOrders.length} aktif)`
+                    : 'Pesanan Saya'
+                }
+                className="btn btn-ghost btn-sm btn-square relative bg-base-200/80 sm:w-auto sm:gap-1.5 sm:px-3 sm:text-xs sm:font-semibold"
+              >
+                <IconReceipt size={18} stroke={1.75} aria-hidden="true" />
+                <span className="hidden sm:inline">Pesanan</span>
+                {pendingOrders.length > 0 && (
+                  <span
+                    key={pendingOrders.length}
+                    className="th-pop badge badge-warning badge-xs absolute -right-0.5 -top-0.5 min-w-4 px-1 font-bold tabular-nums sm:static"
+                  >
+                    {pendingOrders.length > 99 ? '99+' : pendingOrders.length}
+                  </span>
+                )}
+              </a>
+            </span>
 
             {initialIsAdmin && (
               <span className="tooltip tooltip-bottom th-tip-mobile-only" data-tip="Panel Admin">
@@ -444,13 +482,16 @@ export default function BuyerOrdersPage({
             <span className="tooltip tooltip-bottom" data-tip="Keranjang">
               <a
                 href="/?cart=1"
-                aria-label="Keranjang belanja"
+                aria-label={cartCount > 0 ? `Keranjang (${cartCount} item)` : 'Keranjang belanja'}
                 className="btn btn-ghost btn-sm btn-square relative"
               >
                 <IconShoppingCart size={18} stroke={1.75} aria-hidden="true" />
                 {cartCount > 0 && (
-                  <span className="badge badge-primary badge-xs absolute -right-0.5 -top-0.5 tabular-nums">
-                    {cartCount}
+                  <span
+                    key={cartCount}
+                    className="th-pop badge badge-primary badge-xs absolute -right-0.5 -top-0.5 min-w-4 px-1 font-bold tabular-nums"
+                  >
+                    {cartCount > 99 ? '99+' : cartCount}
                   </span>
                 )}
               </a>

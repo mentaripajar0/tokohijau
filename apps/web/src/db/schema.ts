@@ -270,3 +270,23 @@ export const supportMessages = sqliteTable(
   },
   (table) => [index('idx_support_messages_ticket_created').on(table.ticketId, table.createdAt)],
 );
+
+export const notifications = sqliteTable(
+  'notifications',
+  {
+    id: text('id').primaryKey(),
+    recipientScope: text('recipient_scope').notNull(), // 'buyer' | 'admin'
+    userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
+    type: text('type').notNull(), // 'order_created' | 'order_paid' | 'order_expired' | 'order_cancelled' | 'payment_check' | 'ticket_created' | 'ticket_reply' | 'ticket_closed' | 'stock_low'
+    title: text('title').notNull(),
+    message: text('message').notNull(),
+    linkUrl: text('link_url'),
+    referenceId: text('reference_id'),
+    isRead: integer('is_read', { mode: 'boolean' }).notNull().default(false),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    index('idx_notifications_buyer').on(table.recipientScope, table.userId, table.createdAt),
+    index('idx_notifications_admin').on(table.recipientScope, table.createdAt),
+  ],
+);

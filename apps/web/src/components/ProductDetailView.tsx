@@ -18,6 +18,7 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import { addStoredCartItem, readStoredCart } from '../lib/cartStorage';
 import type { PublicProduct, SessionUser, StorePublicConfig } from '../types';
+import NotificationBell from './NotificationBell';
 import SupportChatWidget from './SupportChatWidget';
 import ThemeToggle from './ThemeToggle';
 
@@ -49,6 +50,7 @@ export default function ProductDetailView({
 }: Props) {
   const [qty, setQty] = useState(1);
   const [cartCount, setCartCount] = useState(0);
+  const [activeOrderCount, setActiveOrderCount] = useState(0);
   const [justAdded, setJustAdded] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [orders, setOrders] = useState<SimpleOrder[]>([]);
@@ -140,18 +142,36 @@ export default function ProductDetailView({
             <span className="text-base font-bold tracking-tight">{initialConfig.storeName}</span>
           </a>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1 sm:gap-1.5">
             <ThemeToggle />
+
+            {initialUser && (
+              <NotificationBell
+                scope="buyer"
+                enabled={Boolean(initialUser)}
+                onCountsChange={({ activeOrderCount: count }) => setActiveOrderCount(count)}
+              />
+            )}
 
             {initialUser && (
               <span className="tooltip tooltip-bottom th-tip-mobile-only" data-tip="Pesanan Saya">
                 <a
                   href="/pesanan"
-                  aria-label="Pesanan Saya"
-                  className="btn btn-ghost btn-sm btn-square sm:w-auto sm:gap-1.5 sm:px-3 sm:text-xs sm:font-medium"
+                  aria-label={
+                    activeOrderCount > 0 ? `Pesanan Saya (${activeOrderCount} aktif)` : 'Pesanan Saya'
+                  }
+                  className="btn btn-ghost btn-sm btn-square relative sm:w-auto sm:gap-1.5 sm:px-3 sm:text-xs sm:font-medium"
                 >
                   <IconReceipt size={18} stroke={1.75} aria-hidden="true" />
                   <span className="hidden sm:inline">Pesanan</span>
+                  {activeOrderCount > 0 && (
+                    <span
+                      key={activeOrderCount}
+                      className="th-pop badge badge-warning badge-xs absolute -right-0.5 -top-0.5 min-w-4 px-1 font-bold tabular-nums sm:static"
+                    >
+                      {activeOrderCount > 99 ? '99+' : activeOrderCount}
+                    </span>
+                  )}
                 </a>
               </span>
             )}
@@ -171,16 +191,16 @@ export default function ProductDetailView({
             <span className="tooltip tooltip-bottom" data-tip="Keranjang">
               <a
                 href="/?cart=1"
-                aria-label="Buka keranjang"
+                aria-label={cartCount > 0 ? `Keranjang (${cartCount} item)` : 'Buka keranjang'}
                 className="btn btn-ghost btn-sm btn-square relative text-base-content/80"
               >
                 <IconShoppingCart size={19} stroke={1.75} aria-hidden="true" />
                 {cartCount > 0 && (
                   <span
                     key={cartCount}
-                    className="th-pop badge badge-primary badge-xs absolute -right-0.5 -top-0.5 font-bold tabular-nums"
+                    className="th-pop badge badge-primary badge-xs absolute -right-0.5 -top-0.5 min-w-4 px-1 font-bold tabular-nums"
                   >
-                    {cartCount}
+                    {cartCount > 99 ? '99+' : cartCount}
                   </span>
                 )}
               </a>
