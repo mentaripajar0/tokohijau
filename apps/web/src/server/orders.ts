@@ -15,7 +15,7 @@ import { buildDynamicQris, renderQrisSvg } from './qris';
 import { pruneExpiredOperationalData } from './rate-limit';
 import { getStaticQrisPayload } from './settings';
 
-const ORDER_TTL_SECONDS = 15 * 60; // 15 minutes QRIS expiry
+const ORDER_TTL_SECONDS = 10 * 60; // 10 minutes QRIS expiry
 const MAX_ACTIVE_PENDING_ORDERS_PER_USER = 3;
 const MAX_QTY_PER_PRODUCT = 20;
 
@@ -344,7 +344,7 @@ export async function createCheckoutOrder(
       userId: user.id,
       type: 'order_created',
       title: `Pesanan ${invoiceCode} menunggu pembayaran`,
-      message: `Total bayar QRIS ${formattedTotal}. Selesaikan sebelum batas waktu 15 menit.`,
+      message: `Total bayar QRIS ${formattedTotal}. Selesaikan sebelum batas waktu 10 menit.`,
       linkUrl: '/pesanan',
       referenceId: invoiceCode,
     }),

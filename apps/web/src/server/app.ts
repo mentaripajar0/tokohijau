@@ -164,6 +164,7 @@ export function createApiApp() {
       isActive: p.isActive,
     }));
 
+    c.header('Cache-Control', 'no-store');
     return c.json({ ok: true, products: list });
   });
 
@@ -218,6 +219,7 @@ export function createApiApp() {
       isActive: p.isActive,
     };
 
+    c.header('Cache-Control', 'no-store');
     return c.json({ ok: true, product: item });
   });
 

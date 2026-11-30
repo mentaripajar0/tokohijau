@@ -15,7 +15,7 @@ import {
   IconShoppingCartPlus,
   IconTag,
 } from '@tabler/icons-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { addStoredCartItem, readStoredCart } from '../lib/cartStorage';
 import type { PublicProduct, SessionUser, StorePublicConfig } from '../types';
 import BrandLogo from './BrandLogo';
@@ -43,12 +43,15 @@ function formatRp(n: number) {
 }
 
 export default function ProductDetailView({
-  product,
+  product: initialProduct,
   relatedProducts,
   initialUser,
   initialIsAdmin,
   initialConfig,
 }: Props) {
+  const [product, setProduct] = useState<PublicProduct>(initialProduct);
+  const [productUnavailable, setProductUnavailable] = useState(false);
+  const [stockPulsed, setStockPulsed] = useState(false);
   const [qty, setQty] = useState(1);
   const [cartCount, setCartCount] = useState(0);
   const [activeOrderCount, setActiveOrderCount] = useState(0);
@@ -60,8 +63,10 @@ export default function ProductDetailView({
     subject: string;
     category?: 'pembayaran' | 'produk' | 'lainnya';
   } | null>(null);
+  const syncInFlightRef = useRef(false);
 
-  const outOfStock = product.deliveryType === 'unique_stock' && product.availableStock <= 0;
+  const outOfStock =
+    productUnavailable || (product.deliveryType === 'unique_stock' && product.availableStock <= 0);
   const maxQty =
     product.deliveryType === 'reusable_link'
       ? 1
@@ -78,6 +83,66 @@ export default function ProductDetailView({
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, [syncCartCount]);
+
+  // Live silent sync every 5s while tab is visible + immediate sync on focus/online
+  useEffect(() => {
+    const syncProduct = async () => {
+      if (syncInFlightRef.current) return;
+      if (document.visibilityState !== 'visible' || navigator.onLine === false) return;
+      syncInFlightRef.current = true;
+      try {
+        const res = await fetch(`/api/products/${encodeURIComponent(initialProduct.slug)}`, {
+          credentials: 'same-origin',
+          cache: 'no-store',
+        });
+        if (res.status === 404) {
+          setProductUnavailable(true);
+          return;
+        }
+        if (!res.ok) return;
+        const data = (await res.json()) as { ok?: boolean; product?: PublicProduct };
+        if (data.ok && data.product) {
+          const fresh = data.product;
+          setProductUnavailable(false);
+          setProduct((prev) => {
+            if (prev.availableStock !== fresh.availableStock || prev.soldCount !== fresh.soldCount) {
+              setStockPulsed(true);
+              window.setTimeout(() => setStockPulsed(false), 800);
+            }
+            return fresh;
+          });
+          const nextMax =
+            fresh.deliveryType === 'reusable_link'
+              ? 1
+              : Math.min(20, Math.max(1, fresh.availableStock));
+          setQty((cur) => Math.min(nextMax, Math.max(1, cur)));
+        }
+      } catch {
+        // ignore transient poll errors
+      } finally {
+        syncInFlightRef.current = false;
+      }
+    };
+
+    const interval = window.setInterval(() => {
+      void syncProduct();
+    }, 5000);
+
+    const onWake = () => {
+      void syncProduct();
+    };
+
+    window.addEventListener('focus', onWake);
+    window.addEventListener('online', onWake);
+    document.addEventListener('visibilitychange', onWake);
+
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onWake);
+      window.removeEventListener('online', onWake);
+      document.removeEventListener('visibilitychange', onWake);
+    };
+  }, [initialProduct.slug]);
 
   const loadOrders = useCallback(async () => {
     if (!initialUser) return;
@@ -316,6 +381,11 @@ export default function ProductDetailView({
 
           {/* Right: Sticky Purchase Card */}
           <aside className="rounded-2xl border border-base-300 bg-base-100 p-5 shadow-xs sm:p-6 lg:sticky lg:top-22 lg:col-span-5">
+            {productUnavailable && (
+              <div className="alert alert-warning mb-4 py-2.5 text-xs">
+                <span>Produk ini sedang tidak tersedia.</span>
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <span className="badge badge-primary badge-soft badge-sm font-medium">
                 {product.category}
@@ -323,13 +393,21 @@ export default function ProductDetailView({
               {product.deliveryType === 'reusable_link' ? (
                 <span className="badge badge-success badge-soft badge-sm">Instan</span>
               ) : outOfStock ? (
-                <span className="badge badge-error badge-soft badge-sm">Stok Habis</span>
+                <span
+                  className={`badge badge-error badge-soft badge-sm ${stockPulsed ? 'th-pop' : ''}`}
+                >
+                  Stok Habis
+                </span>
               ) : (
-                <span className="badge badge-success badge-soft badge-sm tabular-nums">
+                <span
+                  className={`badge badge-success badge-soft badge-sm tabular-nums ${stockPulsed ? 'th-pop' : ''}`}
+                >
                   Stok {product.availableStock}
                 </span>
               )}
-              <span className="badge badge-ghost badge-sm tabular-nums">
+              <span
+                className={`badge badge-ghost badge-sm tabular-nums ${stockPulsed ? 'th-pop' : ''}`}
+              >
                 {product.soldCount.toLocaleString('id-ID')} terjual
               </span>
             </div>

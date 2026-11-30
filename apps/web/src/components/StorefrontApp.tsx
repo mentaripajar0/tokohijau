@@ -142,14 +142,54 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
     type: 'info' | 'success' | 'error';
     text: string;
   } | null>(null);
+  const [changedStockIds, setChangedStockIds] = useState<Set<string>>(() => new Set());
+  const [cartAdjustedNotice, setCartAdjustedNotice] = useState('');
+  const productsInFlightRef = useRef(false);
+  const prevProductMetaRef = useRef<Map<string, { stock: number; sold: number }>>(new Map());
 
-  const fetchProducts = useCallback(async () => {
-    setLoadingProducts(true);
+  const fetchProducts = useCallback(async (silent = false) => {
+    if (silent && productsInFlightRef.current) return;
+    productsInFlightRef.current = true;
+    if (!silent) setLoadingProducts(true);
     try {
-      const res = await fetch('/api/products', { credentials: 'same-origin' });
+      const res = await fetch('/api/products', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
       const data = (await res.json()) as { ok?: boolean; products?: PublicProduct[] };
       if (data.ok && Array.isArray(data.products)) {
         const fetched = data.products;
+
+        // Detect live stock or soldCount changes vs previous snapshot
+        if (prevProductMetaRef.current.size > 0) {
+          const changed: string[] = [];
+          for (const p of fetched) {
+            const prev = prevProductMetaRef.current.get(p.id);
+            if (prev && (prev.stock !== p.availableStock || prev.sold !== p.soldCount)) {
+              changed.push(p.id);
+            }
+          }
+          if (changed.length > 0) {
+            setChangedStockIds((cur) => {
+              const next = new Set(cur);
+              for (const id of changed) next.add(id);
+              return next;
+            });
+            window.setTimeout(() => {
+              setChangedStockIds((cur) => {
+                const next = new Set(cur);
+                for (const id of changed) next.delete(id);
+                return next;
+              });
+            }, 800);
+          }
+        }
+        const nextMeta = new Map<string, { stock: number; sold: number }>();
+        for (const p of fetched) {
+          nextMeta.set(p.id, { stock: p.availableStock, sold: p.soldCount });
+        }
+        prevProductMetaRef.current = nextMeta;
+
         setProducts(fetched);
         const byId = new Map(fetched.map((p) => [p.id, p]));
         if (!cartHydratedRef.current) {
@@ -170,25 +210,45 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
           setCart(hydrated);
           setCartHydrated(true);
         } else {
-          setCart((prev) =>
-            prev
+          let adjusted = false;
+          setCart((prev) => {
+            const next = prev
               .map((entry) => {
                 const prod = byId.get(entry.product.id);
-                if (!prod) return null;
-                if (prod.deliveryType === 'unique_stock' && prod.availableStock <= 0) return null;
+                if (!prod) {
+                  adjusted = true;
+                  return null;
+                }
+                if (prod.deliveryType === 'unique_stock' && prod.availableStock <= 0) {
+                  adjusted = true;
+                  return null;
+                }
                 const maxQty =
                   prod.deliveryType === 'reusable_link' ? 1 : Math.min(20, prod.availableStock);
+                const nextQty = Math.min(maxQty, Math.max(1, entry.quantity));
+                if (nextQty !== entry.quantity) adjusted = true;
                 return {
                   product: prod,
-                  quantity: Math.min(maxQty, Math.max(1, entry.quantity)),
+                  quantity: nextQty,
                 };
               })
-              .filter((x): x is CartEntry => x !== null),
-          );
+              .filter((x): x is CartEntry => x !== null);
+            return next;
+          });
+          if (adjusted) {
+            setAppliedCoupon(null);
+            setCartAdjustedNotice('Stok sebagian produk di keranjang berubah dan jumlahnya disesuaikan.');
+            window.setTimeout(() => {
+              setCartAdjustedNotice('');
+            }, 6000);
+          }
         }
       }
+    } catch {
+      // ignore transient poll errors
     } finally {
-      setLoadingProducts(false);
+      productsInFlightRef.current = false;
+      if (!silent) setLoadingProducts(false);
     }
   }, []);
 
@@ -208,7 +268,31 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
   }, [user]);
 
   useEffect(() => {
-    void fetchProducts();
+    void fetchProducts(false);
+
+    // Live silent stock & sold sync every 5s while tab is visible + immediate sync on focus/online
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && navigator.onLine !== false) {
+        void fetchProducts(true);
+      }
+    }, 5000);
+
+    const onWake = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine !== false) {
+        void fetchProducts(true);
+      }
+    };
+
+    window.addEventListener('focus', onWake);
+    window.addEventListener('online', onWake);
+    document.addEventListener('visibilitychange', onWake);
+
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onWake);
+      window.removeEventListener('online', onWake);
+      document.removeEventListener('visibilitychange', onWake);
+    };
   }, [fetchProducts]);
 
   // Persist cart to localStorage once hydrated so `/` and `/produk/[slug]` stay in sync
@@ -263,10 +347,10 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
           setActiveOrder(data.order);
           if (data.order.status === 'paid') {
             setCheckoutStep('done');
-            void fetchProducts();
+            void fetchProducts(true);
             void fetchOrders();
           } else if (data.order.status === 'expired' || data.order.status === 'cancelled') {
-            void fetchProducts();
+            void fetchProducts(true);
           }
         }
       } catch {
@@ -482,7 +566,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       setCheckoutStep('qris');
       setActiveOrderCount((c) => c + 1);
       setNotifRefreshTick((n) => n + 1);
-      void fetchProducts();
+      void fetchProducts(true);
     } catch (err) {
       setCheckoutError(err instanceof Error ? err.message : 'Gagal membuat pesanan.');
     } finally {
@@ -499,7 +583,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
     setActiveOrder(null);
     setQrisStatusMsg(null);
     setNotifRefreshTick((n) => n + 1);
-    void fetchProducts();
+    void fetchProducts(true);
     void fetchOrders();
   };
 
@@ -514,7 +598,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
         setActiveOrder(data.order);
         if (data.order.status === 'paid') {
           setCheckoutStep('done');
-          void fetchProducts();
+          void fetchProducts(true);
           void fetchOrders();
           return;
         }
@@ -523,7 +607,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             type: 'error',
             text: 'Pesanan sudah kedaluwarsa atau dibatalkan.',
           });
-          void fetchProducts();
+          void fetchProducts(true);
           return;
         }
       }
@@ -875,6 +959,21 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
           </div>
         )}
 
+        {/* Auto Cart Adjustment Notice on Live Stock Drop */}
+        {cartAdjustedNotice && (
+          <div className="th-fade-up alert alert-warning mb-4 flex items-center justify-between py-2.5 text-xs">
+            <span>{cartAdjustedNotice}</span>
+            <button
+              type="button"
+              onClick={() => setCartAdjustedNotice('')}
+              aria-label="Tutup pemberitahuan"
+              className="btn btn-ghost btn-xs btn-circle"
+            >
+              <IconX size={14} stroke={1.85} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
         {/* Product Grid */}
         {loadingProducts ? (
           <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
@@ -938,6 +1037,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                 product.deliveryType === 'unique_stock' && product.availableStock <= 0;
               const justAdded = justAddedId === product.id;
               const inCartQty = cartQtyMap.get(product.id) ?? 0;
+              const stockChanged = changedStockIds.has(product.id);
               const detailHref = `/produk/${product.slug}`;
 
               return (
@@ -980,6 +1080,8 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                     {/* Top-right Stock Pill */}
                     <span
                       className={`absolute top-2 right-2 rounded-full px-2 py-0.5 text-[10px] font-semibold shadow-xs backdrop-blur-sm tabular-nums sm:top-2.5 sm:right-2.5 sm:px-2.5 sm:text-[11px] ${
+                        stockChanged ? 'th-pop' : ''
+                      } ${
                         outOfStock
                           ? 'bg-error/90 text-error-content'
                           : product.deliveryType === 'reusable_link'
@@ -1006,7 +1108,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                   <div className="flex flex-1 flex-col p-3 sm:p-4">
                     <div className="flex items-center justify-between gap-2 text-[10.5px] text-base-content/55 sm:text-[11px]">
                       <span className="truncate font-medium">{product.category}</span>
-                      <span className="shrink-0 tabular-nums">
+                      <span className={`shrink-0 tabular-nums ${stockChanged ? 'th-pop text-primary font-semibold' : ''}`}>
                         {product.soldCount.toLocaleString('id-ID')} terjual
                       </span>
                     </div>
@@ -1702,7 +1804,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             </div>
             <div className="collapse-content text-xs leading-relaxed text-base-content/75">
               <p>
-                Berlaku 15 menit. Jika sudah bayar tapi status belum berubah, klik &ldquo;Cek Status Sekarang&rdquo; atau &ldquo;Minta Cek Admin&rdquo;.
+                Berlaku 10 menit. Jika sudah bayar tapi status belum berubah, klik &ldquo;Cek Status Sekarang&rdquo; atau &ldquo;Minta Cek Admin&rdquo;.
               </p>
             </div>
           </div>
