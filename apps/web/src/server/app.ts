@@ -745,12 +745,6 @@ export function createApiApp() {
       .orderBy(desc(orders.createdAt))
       .limit(10);
 
-    const recentAudits = await db
-      .select()
-      .from(auditLogs)
-      .orderBy(desc(auditLogs.createdAt))
-      .limit(15);
-
     const settings = await getAdminStoreSettings(env);
 
     return c.json({
@@ -764,13 +758,37 @@ export function createApiApp() {
       },
       lowStockProducts,
       recentOrders,
-      recentAudits,
       readiness: {
         qrisConfigured: settings.qrisConfigured,
         payhookSecretConfigured: settings.payhookSecretConfigured,
         adminEmails: Array.from(getAdminEmailSet(env)),
       },
     });
+  });
+
+  // ---- Admin Audit Logs ----
+  app.get('/admin/audit-logs', async (c) => {
+    const env = c.env.env;
+    const db = createDb(env.DB);
+    const targetType = c.req.query('targetType')?.trim() ?? '';
+    const allowedTargetTypes = ['product', 'product_stock', 'order', 'coupon', 'settings'];
+
+    const rows =
+      targetType && allowedTargetTypes.includes(targetType)
+        ? await db
+            .select()
+            .from(auditLogs)
+            .where(eq(auditLogs.targetType, targetType))
+            .orderBy(desc(auditLogs.createdAt))
+            .limit(200)
+        : await db
+            .select()
+            .from(auditLogs)
+            .orderBy(desc(auditLogs.createdAt))
+            .limit(200);
+
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true, logs: rows });
   });
 
   // ---- Admin Products ----

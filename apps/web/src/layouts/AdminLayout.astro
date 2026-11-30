@@ -3,6 +3,7 @@ import {
   IconArrowLeft,
   IconBolt,
   IconExternalLink,
+  IconHistory,
   IconLayoutDashboard,
   IconLogout,
   IconMenu2,
@@ -17,7 +18,7 @@ import '../styles/global.css';
 
 interface Props {
   title?: string;
-  activeNav?: 'dashboard' | 'produk' | 'pesanan' | 'kupon' | 'webhook' | 'pengaturan';
+  activeNav?: 'dashboard' | 'produk' | 'pesanan' | 'kupon' | 'webhook' | 'audit' | 'pengaturan';
 }
 
 const { title = 'Panel Admin — TokoHijau', activeNav = 'dashboard' } = Astro.props;
@@ -29,6 +30,7 @@ const navItems = [
   { key: 'pesanan', href: '/admin/pesanan', label: 'Pesanan' },
   { key: 'kupon', href: '/admin/kupon', label: 'Kupon' },
   { key: 'webhook', href: '/admin/webhook', label: 'Payhook QRIS' },
+  { key: 'audit', href: '/admin/audit', label: 'Log Audit' },
   { key: 'pengaturan', href: '/admin/pengaturan', label: 'Pengaturan' },
 ] as const;
 ---
@@ -140,6 +142,7 @@ const navItems = [
                   {item.key === 'pesanan' && <IconReceipt size={17} stroke={1.75} className="opacity-80" aria-hidden="true" />}
                   {item.key === 'kupon' && <IconTicket size={17} stroke={1.75} className="opacity-80" aria-hidden="true" />}
                   {item.key === 'webhook' && <IconBolt size={17} stroke={1.75} className="opacity-80" aria-hidden="true" />}
+                  {item.key === 'audit' && <IconHistory size={17} stroke={1.75} className="opacity-80" aria-hidden="true" />}
                   {item.key === 'pengaturan' && <IconSettings size={17} stroke={1.75} className="opacity-80" aria-hidden="true" />}
                   <span>{item.label}</span>
                 </a>

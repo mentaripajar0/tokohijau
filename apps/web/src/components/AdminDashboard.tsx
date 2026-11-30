@@ -26,13 +26,6 @@ interface DashboardData {
     status: string;
     createdAt: number;
   }>;
-  recentAudits: Array<{
-    id: string;
-    actorEmail: string;
-    action: string;
-    targetType: string;
-    createdAt: number;
-  }>;
   readiness: {
     qrisConfigured: boolean;
     payhookSecretConfigured: boolean;
@@ -201,39 +194,27 @@ export default function AdminDashboard() {
           )}
         </div>
 
-        {/* Low Stock + Security Audit */}
-        <div className="space-y-6">
-          <div className="rounded-box border border-base-300 bg-base-100 p-5">
-            <h2 className="mb-3 text-base font-bold">Stok Perlu Diisi</h2>
-            {data.lowStockProducts.length === 0 ? (
-              <p className="text-xs text-base-content/60">Semua stok produk aman.</p>
-            ) : (
-              <ul className="space-y-2 text-xs">
-                {data.lowStockProducts.map((p) => (
-                  <li key={p.id} className="flex items-center justify-between rounded-lg bg-base-200 px-3 py-2">
-                    <span className="truncate font-medium">{p.name}</span>
-                    <span className="badge badge-error badge-xs">Sisa {p.availableStock}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
+        {/* Low Stock */}
+        <div className="rounded-box border border-base-300 bg-base-100 p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-base font-bold">Stok Perlu Diisi</h2>
+            <a href="/admin/produk" className="link link-primary inline-flex items-center gap-1 text-xs">
+              <span>Kelola</span>
+              <IconArrowRight size={14} stroke={1.75} aria-hidden="true" />
+            </a>
           </div>
-
-          <div className="rounded-box border border-base-300 bg-base-100 p-5">
-            <h2 className="mb-3 text-base font-bold">Log Audit Admin</h2>
-            {data.recentAudits.length === 0 ? (
-              <p className="text-xs text-base-content/60">Belum ada aktivitas tercatat.</p>
-            ) : (
-              <ul className="space-y-2 text-xs">
-                {data.recentAudits.slice(0, 6).map((a) => (
-                  <li key={a.id} className="border-b border-base-200 pb-2 last:border-0">
-                    <div className="font-mono font-semibold text-primary">{a.action}</div>
-                    <div className="text-[11px] text-base-content/60">{a.actorEmail}</div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          {data.lowStockProducts.length === 0 ? (
+            <p className="text-xs text-base-content/60">Semua stok produk aman.</p>
+          ) : (
+            <ul className="space-y-2 text-xs">
+              {data.lowStockProducts.map((p) => (
+                <li key={p.id} className="flex items-center justify-between rounded-lg bg-base-200 px-3 py-2">
+                  <span className="truncate font-medium">{p.name}</span>
+                  <span className="badge badge-error badge-xs">Sisa {p.availableStock}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
     </div>

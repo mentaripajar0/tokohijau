@@ -340,6 +340,18 @@ describe('Telegram Bot Webhook Security', () => {
       customerCtx,
     );
     expect(deleteRes.status).toBe(403);
+
+    const auditAnonRes = await app.fetch(
+      new Request('https://tokohijau.test/api/admin/audit-logs'),
+      { env: dummyEnv, user: null, isAdmin: false },
+    );
+    expect(auditAnonRes.status).toBe(401);
+
+    const auditCustRes = await app.fetch(
+      new Request('https://tokohijau.test/api/admin/audit-logs'),
+      customerCtx,
+    );
+    expect(auditCustRes.status).toBe(403);
   });
 });
 
