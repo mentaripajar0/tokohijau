@@ -1,30 +1,28 @@
-# TokoHijau
+<p align="center">
+  <img src="apps/web/public/favicon.svg" alt="Logo TokoHijau" width="64" height="64" />
+</p>
 
-Toko produk digital otomatis dengan **Google SSO (Better Auth)** dan **QRIS Dinamis DANA Bisnis + Payhook (HMAC-SHA256)**, dibangun di atas **Astro SSR + React + DaisyUI v5 + Hono + Cloudflare Workers & D1**.
+<h1 align="center">TokoHijau</h1>
 
-## Fitur Produksi & Keamanan
+<p align="center">
+  TokoHijau adalah aplikasi web toko produk digital untuk menjual kode lisensi, voucher, dan tautan unduhan dengan pembayaran QRIS. Seluruh alur mulai dari pencarian produk, pembayaran, pengiriman konten, hingga pengelolaan stok dijalankan dalam satu aplikasi.
+</p>
 
-- **Zero-Trust Admin 2 Lapis**: Astro Middleware + Hono API Guard dengan daftar multi-admin (`ADMIN_EMAILS`) dan tanpa preview bypass di produksi.
-- **Enkripsi AES-256-GCM**: Semua kode lisensi, akun digital, konten link, payload QRIS statis, dan secret Payhook dienkripsi di database D1.
-- **QRIS Dinamis DANA Bisnis**: Konversi otomatis QRIS statis menjadi EMVCo QRIS dinamis dengan nominal tepat + kode unik 3 digit dan CRC16-CCITT valid (QR dirender sebagai SVG lokal tanpa API pihak ketiga).
-- **Verifikasi Payhook HMAC-SHA256**: Constant-time signature verification, replay protection window ±5 menit, dan deduplikasi event idempoten.
-- **Bot Telegram 1-Klik Anti-Gagal**: Pembeli dapat menekan *"Cek Status Sekarang"* atau *"Sudah Bayar? Minta Cek Admin"* (aktif setelah 30 detik, rate-limited) untuk mengirim tombol 1-klik Konfirmasi Lunas / Batalkan ke Telegram Admin (terproteksi `X-Telegram-Bot-Api-Secret-Token` & whitelist User ID admin).
-- **Anti-Oversell Atomic Stock Locking**: Reservasi stok atomik pada D1 selama 15 menit dan otomatis dilepas jika pembayaran kedaluwarsa.
-- **Hardening HTTP**: HSTS, strict CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` untuk rute sensitif, CSRF/Origin guard, D1 rate limiting, dan audit log admin.
+## Fitur Utama
 
-## Struktur Proyek
+- **Katalog & Detail Produk** — Pencarian langsung saat mengetik, filter kategori beserta jumlah produk, pengurutan harga, dan halaman detail tersendiri untuk tiap item.
+- **Pembayaran QRIS** — Pembuatan kode QRIS dinamis sesuai nominal transaksi, pemantauan status pembayaran berkala, dan verifikasi webhook otomatis.
+- **Riwayat Pesanan & Invoice** — Pembeli dapat memantau pesanan yang sedang berjalan, menyalin kode produk yang sudah lunas, serta mencetak atau menyimpan invoice ke PDF.
+- **Tiket Bantuan & Notifikasi** — Obrolan per tiket antara pembeli dan admin dilengkapi notifikasi dalam aplikasi untuk pembaruan pesanan, balasan pesan, dan pengingat stok.
+- **Panel Admin** — Pengelolaan produk, kategori, stok per item, kupon diskon, daftar pesanan, tiket bantuan, log audit, dan notifikasi Telegram.
 
-```text
-apps/web/                   Website TokoHijau (Storefront + Panel Admin + Hono API + D1)
-.github/workflows/deploy.yml  CI/CD GitHub Actions (check, test, migrasi D1, deploy Workers)
-```
+## Tech Stack
 
-## Perintah Utama
-
-- `npm run dev` — Jalankan server pengembangan Astro (`http://localhost:4321`)
-- `npm run build` — Build produksi untuk Cloudflare Workers
-- `npm run check` — Cek tipe TypeScript & Astro
-- `npm test` — Jalankan pengujian keamanan & fungsional (Vitest)
-- `npm run db:generate --workspace=apps/web` — Generate migrasi Drizzle D1
-- `npm run db:migrate:remote --workspace=apps/web` — Terapkan migrasi ke D1 produksi
-- `npm run deploy` — Build & deploy ke Cloudflare Workers
+| Bagian | Teknologi |
+| --- | --- |
+| Framework & UI | Astro, React, Tailwind CSS, DaisyUI, Tabler Icons |
+| Backend & API | Hono, Zod |
+| Autentikasi | Better Auth (Google OAuth) |
+| Database & ORM | Cloudflare D1 (SQLite), Drizzle ORM |
+| Infrastruktur & CI/CD | Cloudflare Workers, GitHub Actions |
+| Pengujian | Vitest |
