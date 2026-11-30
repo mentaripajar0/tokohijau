@@ -20,7 +20,7 @@ import {
   renderQrisSvg,
   validateStaticQris,
 } from '../src/server/qris';
-import { isSafeHttpsUrl } from '../src/server/validation';
+import { isSafeHttpsUrl, updateStockItemSchema } from '../src/server/validation';
 import type { CloudflareEnv } from '../src/types';
 
 const dummyEnv = {} as CloudflareEnv;
@@ -297,6 +297,49 @@ describe('Telegram Bot Webhook Security', () => {
     expect(isSafeNext('/\\evil.com')).toBe(false);
     expect(isSafeNext('https://evil.com')).toBe(false);
     expect(isSafeNext('/admin\r\nSet-Cookie: a=b')).toBe(false);
+  });
+
+  it('validates individual stock item edit payload and blocks non-admin access to stock management endpoints', async () => {
+    expect(updateStockItemSchema.safeParse({ content: 'KODE-VOUCHER-001' }).success).toBe(true);
+    expect(updateStockItemSchema.safeParse({ content: '   ' }).success).toBe(false);
+    expect(updateStockItemSchema.safeParse({ content: 'x'.repeat(2001) }).success).toBe(false);
+
+    const app = createApiApp();
+    const customerCtx = {
+      env: dummyEnv,
+      user: {
+        id: 'u1',
+        email: 'buyer@example.com',
+        name: 'Buyer',
+        emailVerified: true,
+        role: 'customer' as const,
+      },
+      isAdmin: false,
+    };
+
+    const getRes = await app.fetch(
+      new Request('https://tokohijau.test/api/admin/products/p1/stocks'),
+      customerCtx,
+    );
+    expect(getRes.status).toBe(403);
+
+    const patchRes = await app.fetch(
+      new Request('https://tokohijau.test/api/admin/products/p1/stocks/s1', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: 'NEW-CODE-123' }),
+      }),
+      customerCtx,
+    );
+    expect(patchRes.status).toBe(403);
+
+    const deleteRes = await app.fetch(
+      new Request('https://tokohijau.test/api/admin/products/p1/stocks/s1', {
+        method: 'DELETE',
+      }),
+      customerCtx,
+    );
+    expect(deleteRes.status).toBe(403);
   });
 });
 

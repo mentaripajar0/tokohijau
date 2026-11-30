@@ -1,6 +1,9 @@
 import {
+  IconCheck,
   IconCloudUpload,
+  IconCopy,
   IconDeviceFloppy,
+  IconListDetails,
   IconLock,
   IconPackage,
   IconPencil,
@@ -25,8 +28,40 @@ interface AdminProduct {
   stocks: { available: number; reserved: number; sold: number };
 }
 
+interface AdminStockItem {
+  id: string;
+  content: string;
+  decryptionError?: boolean;
+  status: 'available' | 'reserved' | 'sold';
+  reservedOrderId: string | null;
+  reservedUntil: number | null;
+  soldAt: number | null;
+  createdAt: number;
+}
+
+type StockFilter = 'all' | 'available' | 'reserved' | 'sold';
+
 function formatRp(n: number) {
   return `Rp ${n.toLocaleString('id-ID')}`;
+}
+
+function formatDate(ts: number) {
+  return new Date(ts * 1000).toLocaleString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function maskStockContent(raw: string): string {
+  const clean = raw.replace(/\s+/g, ' ').trim();
+  if (clean.length <= 4) return '••••';
+  if (clean.length <= 10) {
+    return `${clean.slice(0, 2)}${'•'.repeat(Math.max(3, clean.length - 4))}${clean.slice(-2)}`;
+  }
+  return `${clean.slice(0, 4)}••••${clean.slice(-4)}`;
 }
 
 export default function AdminProducts() {
@@ -48,10 +83,24 @@ export default function AdminProducts() {
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  // Stock modal state
+  // Bulk Add Stock modal state
   const [stockTarget, setStockTarget] = useState<AdminProduct | null>(null);
   const [stockLines, setStockLines] = useState('');
   const [savingStock, setSavingStock] = useState(false);
+
+  // Manage Stock (Accordion) modal state
+  const [manageTarget, setManageTarget] = useState<AdminProduct | null>(null);
+  const [manageStocks, setManageStocks] = useState<AdminStockItem[]>([]);
+  const [loadingManageStocks, setLoadingManageStocks] = useState(false);
+  const [manageFilter, setManageFilter] = useState<StockFilter>('all');
+  const [expandedStockId, setExpandedStockId] = useState<string | null>(null);
+  const [editingStockId, setEditingStockId] = useState<string | null>(null);
+  const [editingStockContent, setEditingStockContent] = useState('');
+  const [savingStockItemId, setSavingStockItemId] = useState<string | null>(null);
+  const [deletingStockItemId, setDeletingStockItemId] = useState<string | null>(null);
+  const [copiedStockId, setCopiedStockId] = useState<string | null>(null);
+  const [manageNotice, setManageNotice] = useState('');
+  const [manageError, setManageError] = useState('');
 
   // Optional Cloudinary settings
   const [cloudinary, setCloudinary] = useState<{ cloudName: string; uploadPreset: string }>({
@@ -87,6 +136,137 @@ export default function AdminProducts() {
   useEffect(() => {
     void loadProducts();
   }, [loadProducts]);
+
+  const loadManageStocks = useCallback(async (productId: string) => {
+    setLoadingManageStocks(true);
+    setManageError('');
+    try {
+      const res = await fetch(`/api/admin/products/${productId}/stocks`, {
+        credentials: 'same-origin',
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        stocks?: AdminStockItem[];
+        error?: { message?: string };
+      };
+      if (!res.ok || !data.ok || !data.stocks) {
+        throw new Error(data.error?.message ?? 'Gagal memuat daftar stok.');
+      }
+      setManageStocks(data.stocks);
+    } catch (err) {
+      setManageError(err instanceof Error ? err.message : 'Gagal memuat daftar stok.');
+    } finally {
+      setLoadingManageStocks(false);
+    }
+  }, []);
+
+  const openManageStocks = (p: AdminProduct) => {
+    setManageTarget(p);
+    setManageStocks([]);
+    setManageFilter('all');
+    setExpandedStockId(null);
+    setEditingStockId(null);
+    setEditingStockContent('');
+    setManageNotice('');
+    setManageError('');
+    void loadManageStocks(p.id);
+  };
+
+  const toggleExpandStock = (stockId: string) => {
+    setExpandedStockId((prev) => {
+      if (prev === stockId) {
+        if (editingStockId === stockId) setEditingStockId(null);
+        return null;
+      }
+      return stockId;
+    });
+  };
+
+  const startEditStockItem = (item: AdminStockItem) => {
+    if (editingStockId === item.id) {
+      setEditingStockId(null);
+      return;
+    }
+    setManageNotice('');
+    setManageError('');
+    setExpandedStockId(item.id);
+    setEditingStockId(item.id);
+    setEditingStockContent(item.decryptionError ? '' : item.content);
+  };
+
+  const handleSaveStockItem = async (item: AdminStockItem, displayIndex: number) => {
+    if (!manageTarget) return;
+    const trimmed = editingStockContent.trim();
+    if (!trimmed) {
+      setManageError('Isi kode / kupon stok tidak boleh kosong.');
+      return;
+    }
+
+    setSavingStockItemId(item.id);
+    setManageError('');
+    setManageNotice('');
+    try {
+      const res = await fetch(`/api/admin/products/${manageTarget.id}/stocks/${item.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ content: trimmed }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        stock?: AdminStockItem;
+        error?: { message?: string };
+      };
+      if (!res.ok || !data.ok || !data.stock) {
+        throw new Error(data.error?.message ?? 'Gagal memperbarui kode stok.');
+      }
+      setManageStocks((prev) => prev.map((s) => (s.id === item.id ? data.stock! : s)));
+      setEditingStockId(null);
+      setManageNotice(`Item #${displayIndex} diperbarui dan dienkripsi ulang.`);
+    } catch (err) {
+      setManageError(err instanceof Error ? err.message : 'Gagal memperbarui kode stok.');
+    } finally {
+      setSavingStockItemId(null);
+    }
+  };
+
+  const handleDeleteStockItem = async (item: AdminStockItem, displayIndex: number) => {
+    if (!manageTarget) return;
+    if (!window.confirm(`Hapus item stok #${displayIndex} dari "${manageTarget.name}"?`)) return;
+
+    setDeletingStockItemId(item.id);
+    setManageError('');
+    setManageNotice('');
+    try {
+      const res = await fetch(`/api/admin/products/${manageTarget.id}/stocks/${item.id}`, {
+        method: 'DELETE',
+        credentials: 'same-origin',
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: { message?: string } };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error?.message ?? 'Gagal menghapus item stok.');
+      }
+      setManageStocks((prev) => prev.filter((s) => s.id !== item.id));
+      if (expandedStockId === item.id) setExpandedStockId(null);
+      if (editingStockId === item.id) setEditingStockId(null);
+      setManageNotice(`Item #${displayIndex} dihapus.`);
+      await loadProducts();
+    } catch (err) {
+      setManageError(err instanceof Error ? err.message : 'Gagal menghapus item stok.');
+    } finally {
+      setDeletingStockItemId(null);
+    }
+  };
+
+  const copyStockContent = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedStockId(id);
+      window.setTimeout(() => setCopiedStockId((prev) => (prev === id ? null : prev)), 1600);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
 
   const openCreate = () => {
     setEditingId(null);
@@ -181,10 +361,11 @@ export default function AdminProducts() {
       .filter(Boolean);
     if (items.length === 0) return;
 
+    const targetId = stockTarget.id;
     setSavingStock(true);
     setError('');
     try {
-      const res = await fetch(`/api/admin/products/${stockTarget.id}/stocks`, {
+      const res = await fetch(`/api/admin/products/${targetId}/stocks`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
@@ -196,6 +377,10 @@ export default function AdminProducts() {
       setStockLines('');
       setNotice(`${data.added} item stok terenkripsi AES-256-GCM ditambahkan.`);
       await loadProducts();
+      if (manageTarget && manageTarget.id === targetId) {
+        setManageNotice(`${data.added} item baru ditambahkan.`);
+        await loadManageStocks(targetId);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menambah stok.');
     } finally {
@@ -217,6 +402,19 @@ export default function AdminProducts() {
     setNotice('Produk dihapus.');
     await loadProducts();
   };
+
+  const stockCounts = manageStocks.reduce(
+    (acc, item) => {
+      acc.all += 1;
+      acc[item.status] += 1;
+      return acc;
+    },
+    { all: 0, available: 0, reserved: 0, sold: 0 },
+  );
+
+  const filteredManageStocks = manageStocks
+    .map((item, idx) => ({ item, displayIndex: idx + 1 }))
+    .filter(({ item }) => manageFilter === 'all' || item.status === manageFilter);
 
   return (
     <div className="space-y-5">
@@ -278,10 +476,14 @@ export default function AdminProducts() {
                         {p.hasReusableContent ? 'Siap Kirim' : 'Konten Kosong'}
                       </span>
                     ) : (
-                      <span>
+                      <button
+                        type="button"
+                        onClick={() => openManageStocks(p)}
+                        className="text-left hover:text-primary hover:underline"
+                      >
                         <strong>{p.stocks.available}</strong> tersedia · {p.stocks.reserved} reserved ·{' '}
                         {p.stocks.sold} terjual
-                      </span>
+                      </button>
                     )}
                   </td>
                   <td>
@@ -292,19 +494,31 @@ export default function AdminProducts() {
                   <td className="text-right">
                     <div className="flex justify-end gap-1">
                       {p.deliveryType === 'unique_stock' && (
-                        <span className="tooltip tooltip-left" data-tip="Tambah Stok">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setStockTarget(p);
-                              setStockLines('');
-                            }}
-                            aria-label={`Tambah stok ${p.name}`}
-                            className="btn btn-primary btn-outline btn-xs btn-square"
-                          >
-                            <IconStackPush size={15} stroke={1.75} aria-hidden="true" />
-                          </button>
-                        </span>
+                        <>
+                          <span className="tooltip tooltip-left" data-tip="Kelola Stok">
+                            <button
+                              type="button"
+                              onClick={() => openManageStocks(p)}
+                              aria-label={`Kelola stok ${p.name}`}
+                              className="btn btn-ghost btn-xs btn-square text-primary"
+                            >
+                              <IconListDetails size={15} stroke={1.75} aria-hidden="true" />
+                            </button>
+                          </span>
+                          <span className="tooltip tooltip-left" data-tip="Tambah Stok">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setStockTarget(p);
+                                setStockLines('');
+                              }}
+                              aria-label={`Tambah stok ${p.name}`}
+                              className="btn btn-primary btn-outline btn-xs btn-square"
+                            >
+                              <IconStackPush size={15} stroke={1.75} aria-hidden="true" />
+                            </button>
+                          </span>
+                        </>
                       )}
                       <span className="tooltip tooltip-left" data-tip="Edit Produk">
                         <button
@@ -483,6 +697,254 @@ export default function AdminProducts() {
             <span className="text-xs font-medium">Tampilkan di Katalog Storefront</span>
           </label>
         </form>
+      </BottomSheetModal>
+
+      {/* Manage Stock Modal (DaisyUI Accordion per Item + Edit beside it) */}
+      <BottomSheetModal
+        open={manageTarget !== null}
+        onClose={() => {
+          setManageTarget(null);
+          setEditingStockId(null);
+        }}
+        title={manageTarget ? `Kelola Stok: ${manageTarget.name}` : 'Kelola Stok'}
+        subtitle="Daftar kode / kupon digital terenkripsi AES-256-GCM"
+        icon={
+          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/12 text-primary">
+            <IconListDetails size={19} stroke={1.75} aria-hidden="true" />
+          </span>
+        }
+        size="xl"
+        closeLabel="Tutup kelola stok"
+        footer={
+          manageTarget ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs text-base-content/65">
+                Tersedia: <strong className="text-base-content">{stockCounts.available}</strong> · Terjual:{' '}
+                <strong className="text-base-content">{stockCounts.sold}</strong>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setManageTarget(null);
+                    setEditingStockId(null);
+                  }}
+                  className="btn btn-ghost btn-sm"
+                >
+                  Tutup
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStockTarget(manageTarget);
+                    setStockLines('');
+                  }}
+                  className="btn btn-primary btn-sm gap-1.5"
+                >
+                  <IconStackPush size={15} stroke={1.75} aria-hidden="true" />
+                  <span>Tambah Stok</span>
+                </button>
+              </div>
+            </div>
+          ) : undefined
+        }
+      >
+        <div className="space-y-3">
+          {/* Status Filter Pills */}
+          <div className="th-scroll-pills flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {(
+              [
+                { key: 'all', label: `Semua (${stockCounts.all})` },
+                { key: 'available', label: `Tersedia (${stockCounts.available})` },
+                { key: 'reserved', label: `Reserved (${stockCounts.reserved})` },
+                { key: 'sold', label: `Terjual (${stockCounts.sold})` },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setManageFilter(tab.key)}
+                className={`btn btn-xs shrink-0 rounded-full ${
+                  manageFilter === tab.key ? 'btn-primary' : 'btn-ghost border border-base-300'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {manageNotice && <div className="alert alert-success py-2 text-xs">{manageNotice}</div>}
+          {manageError && <div className="alert alert-error py-2 text-xs">{manageError}</div>}
+
+          {loadingManageStocks ? (
+            <div className="py-10 text-center">
+              <span className="loading loading-spinner loading-md text-primary" />
+            </div>
+          ) : filteredManageStocks.length === 0 ? (
+            <div className="rounded-box border border-dashed border-base-300 bg-base-200/40 px-4 py-8 text-center text-xs text-base-content/60">
+              {manageStocks.length === 0
+                ? 'Belum ada kode / kupon stok terdaftar untuk produk ini. Klik "Tambah Stok" di bawah.'
+                : 'Tidak ada item stok pada filter status ini.'}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {filteredManageStocks.map(({ item, displayIndex }) => {
+                const isExpanded = expandedStockId === item.id;
+                const isEditing = editingStockId === item.id;
+                const isSavingItem = savingStockItemId === item.id;
+                const isDeletingItem = deletingStockItemId === item.id;
+
+                return (
+                  <div key={item.id} className="flex items-start gap-2">
+                    <div
+                      className={`collapse collapse-arrow min-w-0 flex-1 rounded-box border bg-base-100 transition-colors ${
+                        isExpanded ? 'collapse-open border-primary/40' : 'border-base-300'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleExpandStock(item.id)}
+                        aria-expanded={isExpanded}
+                        className="collapse-title flex min-h-0 w-full items-center gap-2 py-2.5 pl-3.5 pr-11 text-left"
+                      >
+                        <span className="shrink-0 font-mono text-[11px] font-bold text-base-content/55">
+                          #{displayIndex}
+                        </span>
+                        <span
+                          className={`badge badge-xs shrink-0 ${
+                            item.status === 'available'
+                              ? 'badge-success badge-soft'
+                              : item.status === 'reserved'
+                                ? 'badge-warning badge-soft'
+                                : 'badge-ghost'
+                          }`}
+                        >
+                          {item.status === 'available'
+                            ? 'Tersedia'
+                            : item.status === 'reserved'
+                              ? 'Reserved'
+                              : 'Terjual'}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate font-mono text-xs text-base-content/85">
+                          {item.decryptionError ? '[Gagal dekripsi]' : maskStockContent(item.content)}
+                        </span>
+                      </button>
+
+                      <div className="collapse-content px-3.5 text-xs">
+                        {isEditing ? (
+                          <div className="space-y-2.5 pt-1">
+                            {item.status !== 'available' && (
+                              <div className="alert alert-warning py-2 text-[11px]">
+                                <span>
+                                  Item berstatus{' '}
+                                  <strong>{item.status === 'sold' ? 'Terjual' : 'Reserved'}</strong> —
+                                  perubahan akan langsung memperbarui data stok terenkripsi.
+                                </span>
+                              </div>
+                            )}
+                            <textarea
+                              rows={3}
+                              value={editingStockContent}
+                              onChange={(e) => setEditingStockContent(e.target.value)}
+                              placeholder="Masukkan kode voucher / lisensi / akun digital..."
+                              className="textarea textarea-sm w-full font-mono text-xs"
+                            />
+                            <div className="flex justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setEditingStockId(null)}
+                                className="btn btn-ghost btn-xs"
+                              >
+                                Batal
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isSavingItem}
+                                onClick={() => void handleSaveStockItem(item, displayIndex)}
+                                className="btn btn-primary btn-xs gap-1"
+                              >
+                                <IconDeviceFloppy size={14} stroke={1.75} aria-hidden="true" />
+                                <span>{isSavingItem ? 'Menyimpan...' : 'Simpan'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-2 pt-1">
+                            <div className="flex items-start justify-between gap-2 rounded-lg border border-base-300 bg-base-200/70 p-2.5">
+                              <code className="min-w-0 flex-1 break-all whitespace-pre-wrap font-mono text-xs">
+                                {item.content}
+                              </code>
+                              {!item.decryptionError && (
+                                <span
+                                  className="tooltip tooltip-left shrink-0"
+                                  data-tip={copiedStockId === item.id ? 'Tersalin!' : 'Salin'}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => void copyStockContent(item.id, item.content)}
+                                    aria-label={`Salin kode item #${displayIndex}`}
+                                    className="btn btn-ghost btn-xs btn-square text-primary"
+                                  >
+                                    {copiedStockId === item.id ? (
+                                      <IconCheck size={14} stroke={1.75} aria-hidden="true" />
+                                    ) : (
+                                      <IconCopy size={14} stroke={1.75} aria-hidden="true" />
+                                    )}
+                                  </button>
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-base-content/55">
+                              <span>Ditambahkan: {formatDate(item.createdAt)}</span>
+                              {item.soldAt && <span>· Terjual: {formatDate(item.soldAt)}</span>}
+                              {item.status === 'reserved' && (
+                                <span>· Sedang direservasi pesanan aktif</span>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Action buttons right beside each DaisyUI accordion */}
+                    <div className="flex shrink-0 items-center gap-1 pt-1.5">
+                      <span
+                        className="tooltip tooltip-left"
+                        data-tip={isEditing ? 'Tutup Edit' : 'Edit Kode'}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => startEditStockItem(item)}
+                          aria-label={`Edit item stok #${displayIndex}`}
+                          className={`btn btn-sm btn-square border ${
+                            isEditing
+                              ? 'btn-primary border-primary'
+                              : 'btn-ghost border-base-300 bg-base-100 hover:border-primary/40 hover:text-primary'
+                          }`}
+                        >
+                          <IconPencil size={15} stroke={1.75} aria-hidden="true" />
+                        </button>
+                      </span>
+                      {item.status === 'available' && (
+                        <span className="tooltip tooltip-left" data-tip="Hapus Stok">
+                          <button
+                            type="button"
+                            disabled={isDeletingItem}
+                            onClick={() => void handleDeleteStockItem(item, displayIndex)}
+                            aria-label={`Hapus item stok #${displayIndex}`}
+                            className="btn btn-ghost btn-sm btn-square border border-base-300 bg-base-100 text-error hover:border-error/40"
+                          >
+                            <IconTrash size={15} stroke={1.75} aria-hidden="true" />
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </BottomSheetModal>
 
       {/* Bulk Stock Modal */}

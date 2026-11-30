@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { createDb } from '../db';
 import {
@@ -12,7 +12,7 @@ import {
 } from '../db/schema';
 import type { CloudflareEnv, PublicProduct, SessionUser } from '../types';
 import { getAdminEmailSet } from './auth';
-import { encryptSecret, signHmacSha256Hex } from './crypto';
+import { decryptSecret, encryptSecret, signHmacSha256Hex } from './crypto';
 import {
   cancelPendingOrder,
   confirmOrderPaid,
@@ -61,6 +61,7 @@ import {
   toggleCouponSchema,
   updateProductSchema,
   updateSettingsSchema,
+  updateStockItemSchema,
   validateCouponRequestSchema,
 } from './validation';
 
@@ -949,6 +950,55 @@ export function createApiApp() {
     return c.json({ ok: true });
   });
 
+  app.get('/admin/products/:id/stocks', async (c) => {
+    const env = c.env.env;
+    const productId = c.req.param('id');
+    await releaseExpiredOrders(env);
+    const db = createDb(env.DB);
+
+    const prod = await db
+      .select({ id: products.id })
+      .from(products)
+      .where(eq(products.id, productId))
+      .limit(1);
+    if (!prod[0]) {
+      return c.json({ error: { code: 'NOT_FOUND', message: 'Produk tidak ditemukan.' } }, 404);
+    }
+
+    const rows = await db
+      .select()
+      .from(productStocks)
+      .where(eq(productStocks.productId, productId))
+      .orderBy(asc(productStocks.createdAt))
+      .limit(500);
+
+    const stocks = await Promise.all(
+      rows.map(async (row) => {
+        let content = '';
+        let decryptionError = false;
+        try {
+          content = await decryptSecret(row.contentEncrypted, env.ENCRYPTION_KEY);
+        } catch {
+          content = '[Gagal dekripsi data stok]';
+          decryptionError = true;
+        }
+        return {
+          id: row.id,
+          content,
+          decryptionError,
+          status: row.status as 'available' | 'reserved' | 'sold',
+          reservedOrderId: row.reservedOrderId,
+          reservedUntil: row.reservedUntil,
+          soldAt: row.soldAt,
+          createdAt: row.createdAt,
+        };
+      }),
+    );
+
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true, stocks });
+  });
+
   app.post('/admin/products/:id/stocks', async (c) => {
     const env = c.env.env;
     const productId = c.req.param('id');
@@ -996,6 +1046,129 @@ export function createApiApp() {
     });
 
     return c.json({ ok: true, added: parsed.data.items.length }, 201);
+  });
+
+  app.patch('/admin/products/:id/stocks/:stockId', async (c) => {
+    const env = c.env.env;
+    const productId = c.req.param('id');
+    const stockId = c.req.param('stockId');
+    const body = await c.req.json().catch(() => null);
+    const parsed = updateStockItemSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json(
+        {
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: parsed.error.issues[0]?.message ?? 'Isi stok tidak valid.',
+          },
+        },
+        400,
+      );
+    }
+
+    const db = createDb(env.DB);
+    const existing = await db
+      .select()
+      .from(productStocks)
+      .where(and(eq(productStocks.id, stockId), eq(productStocks.productId, productId)))
+      .limit(1);
+
+    if (!existing[0]) {
+      return c.json({ error: { code: 'NOT_FOUND', message: 'Item stok tidak ditemukan.' } }, 404);
+    }
+
+    const encrypted = await encryptSecret(parsed.data.content, env.ENCRYPTION_KEY);
+    await db
+      .update(productStocks)
+      .set({ contentEncrypted: encrypted })
+      .where(and(eq(productStocks.id, stockId), eq(productStocks.productId, productId)));
+
+    await recordAuditLog(env, {
+      actorEmail: c.env.user!.email,
+      action: 'stock.update',
+      targetType: 'product_stock',
+      targetId: stockId,
+      meta: { productId, status: existing[0].status },
+      ipAddress: getClientIp(c.req.raw),
+    });
+
+    c.header('Cache-Control', 'no-store');
+    return c.json({
+      ok: true,
+      stock: {
+        id: existing[0].id,
+        content: parsed.data.content,
+        decryptionError: false,
+        status: existing[0].status as 'available' | 'reserved' | 'sold',
+        reservedOrderId: existing[0].reservedOrderId,
+        reservedUntil: existing[0].reservedUntil,
+        soldAt: existing[0].soldAt,
+        createdAt: existing[0].createdAt,
+      },
+    });
+  });
+
+  app.delete('/admin/products/:id/stocks/:stockId', async (c) => {
+    const env = c.env.env;
+    const productId = c.req.param('id');
+    const stockId = c.req.param('stockId');
+    const db = createDb(env.DB);
+
+    const existing = await db
+      .select({ id: productStocks.id, status: productStocks.status })
+      .from(productStocks)
+      .where(and(eq(productStocks.id, stockId), eq(productStocks.productId, productId)))
+      .limit(1);
+
+    if (!existing[0]) {
+      return c.json({ error: { code: 'NOT_FOUND', message: 'Item stok tidak ditemukan.' } }, 404);
+    }
+
+    if (existing[0].status !== 'available') {
+      return c.json(
+        {
+          error: {
+            code: 'CONFLICT',
+            message: 'Hanya item berstatus Tersedia yang dapat dihapus.',
+          },
+        },
+        409,
+      );
+    }
+
+    const deleted = await db
+      .delete(productStocks)
+      .where(
+        and(
+          eq(productStocks.id, stockId),
+          eq(productStocks.productId, productId),
+          eq(productStocks.status, 'available'),
+        ),
+      )
+      .returning({ id: productStocks.id });
+
+    if (deleted.length === 0) {
+      return c.json(
+        {
+          error: {
+            code: 'CONFLICT',
+            message: 'Status item stok berubah sebelum dihapus. Muat ulang daftar stok.',
+          },
+        },
+        409,
+      );
+    }
+
+    await recordAuditLog(env, {
+      actorEmail: c.env.user!.email,
+      action: 'stock.delete',
+      targetType: 'product_stock',
+      targetId: stockId,
+      meta: { productId },
+      ipAddress: getClientIp(c.req.raw),
+    });
+
+    return c.json({ ok: true });
   });
 
   // ---- Admin Orders ----

@@ -59,6 +59,14 @@ export const addStocksSchema = z.object({
     .max(500, 'Maksimal 500 item sekali tambah'),
 });
 
+export const updateStockItemSchema = z.object({
+  content: z
+    .string()
+    .trim()
+    .min(1, 'Isi kode / kupon stok tidak boleh kosong')
+    .max(2000, 'Isi kode / kupon stok maksimal 2000 karakter'),
+});
+
 export const createCouponSchema = z.object({
   code: z
     .string()
