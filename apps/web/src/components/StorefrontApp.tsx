@@ -481,7 +481,10 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                 <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
               </svg>
               {cartCount > 0 && (
-                <span className="badge badge-primary badge-xs absolute -right-0.5 -top-0.5 tabular-nums">
+                <span
+                  key={cartCount}
+                  className="th-pop badge badge-primary badge-xs absolute -right-0.5 -top-0.5 tabular-nums"
+                >
                   {cartCount}
                 </span>
               )}
@@ -551,7 +554,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       {/* Main Catalog Area */}
       <main className={`mx-auto w-full max-w-5xl flex-1 px-4 py-7 sm:px-6 sm:py-10 ${cartCount > 0 ? 'pb-28' : ''}`}>
         {/* Minimal Catalog Header + Search */}
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="th-fade-up mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Katalog Digital</h1>
             <p className="mt-1 text-sm text-base-content/65">{config.tagline}</p>
@@ -574,7 +577,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
 
         {/* Category Pills */}
         {categories.length > 1 && (
-          <div className="mb-6 flex gap-1.5 overflow-x-auto pb-1">
+          <div className="th-scroll-pills mb-6 flex gap-1.5 overflow-x-auto pb-1">
             {categories.map((cat) => (
               <button
                 key={cat}
@@ -600,7 +603,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             ))}
           </div>
         ) : filteredProducts.length === 0 ? (
-          <div className="rounded-box border border-base-300 bg-base-100 px-6 py-14 text-center">
+          <div className="th-fade-up rounded-box border border-base-300 bg-base-100 px-6 py-14 text-center">
             <p className="text-base font-semibold">
               {search.trim() ? 'Produk tidak ditemukan' : 'Belum ada produk tersedia'}
             </p>
@@ -619,14 +622,15 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredProducts.map((product) => {
+            {filteredProducts.map((product, index) => {
               const outOfStock =
                 product.deliveryType === 'unique_stock' && product.availableStock <= 0;
               const justAdded = justAddedId === product.id;
               return (
                 <article
                   key={product.id}
-                  className="card border border-base-300 bg-base-100 transition-all duration-150 hover:border-primary/40 hover:shadow-sm"
+                  style={{ '--stagger-i': index } as React.CSSProperties}
+                  className="th-fade-up th-card card border border-base-300 bg-base-100 hover:border-primary/40 hover:shadow-sm"
                 >
                   {product.imageUrl ? (
                     <figure className="h-42 overflow-hidden bg-base-200">
@@ -634,7 +638,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                         src={product.imageUrl}
                         alt={product.name}
                         loading="lazy"
-                        className="h-full w-full object-cover"
+                        className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
                       />
                     </figure>
                   ) : (
@@ -687,7 +691,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                           }`}
                         >
                           {justAdded ? (
-                            <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                            <svg className="th-pop size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                               <path d="M20 6 9 17l-5-5" />
                             </svg>
                           ) : (
@@ -716,8 +720,8 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
 
       {/* Floating Bottom Cart Bar (Effortless 1-Tap Checkout on Mobile & Desktop) */}
       {cartCount > 0 && !checkoutOpen && !cartOpen && (
-        <div className="fixed inset-x-0 bottom-4 z-30 px-4">
-          <div className="mx-auto flex max-w-lg items-center justify-between gap-3 rounded-2xl border border-base-300 bg-base-100/95 px-4 py-3 shadow-lg backdrop-blur-md">
+        <div className="pointer-events-none fixed inset-x-0 bottom-4 z-30 px-4">
+          <div className="th-float-bar pointer-events-auto mx-auto flex max-w-lg items-center justify-between gap-3 rounded-2xl border border-base-300 bg-base-100/95 px-4 py-3 shadow-lg backdrop-blur-md">
             <button
               type="button"
               onClick={() => setCartOpen(true)}
@@ -726,7 +730,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
               <span className="text-[11px] font-medium text-base-content/60">
                 {cartCount} item di keranjang · Lihat detail
               </span>
-              <span className="text-sm font-bold text-primary tabular-nums">
+              <span key={subtotal} className="th-pop origin-left text-sm font-bold text-primary tabular-nums">
                 {formatRp(subtotal)}
               </span>
             </button>
@@ -764,7 +768,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       {/* Cart Modal */}
       {cartOpen && (
         <dialog open className="modal modal-open modal-bottom sm:modal-middle">
-          <div className="modal-box max-w-md border border-base-300 p-6">
+          <div className="th-sheet-box modal-box max-w-md border border-base-300 p-6">
             <button
               type="button"
               onClick={() => setCartOpen(false)}
@@ -831,14 +835,14 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
               </div>
             )}
           </div>
-          <div className="modal-backdrop" onClick={() => setCartOpen(false)} />
+          <div className="modal-backdrop th-backdrop" onClick={() => setCartOpen(false)} />
         </dialog>
       )}
 
       {/* 3-Step Checkout & QRIS Modal */}
       {checkoutOpen && (
         <dialog open className="modal modal-open modal-bottom sm:modal-middle">
-          <div className="modal-box max-w-lg border border-base-300 p-6">
+          <div className="th-sheet-box modal-box max-w-lg border border-base-300 p-6">
             <button
               type="button"
               onClick={() => setCheckoutOpen(false)}
@@ -860,7 +864,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             </ul>
 
             {checkoutStep === 'summary' && (
-              <div className="space-y-4">
+              <div key="step-summary" className="th-step-in space-y-4">
                 {!config.qrisConfigured && (
                   <div className="alert alert-warning text-xs">
                     <span>QRIS DANA Bisnis belum dikonfigurasi oleh admin toko.</span>
@@ -943,7 +947,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             )}
 
             {checkoutStep === 'qris' && activeOrder && (
-              <div className="space-y-4 text-center">
+              <div key="step-qris" className="th-step-in space-y-4 text-center">
                 <div className="flex items-center justify-between rounded-box bg-base-200 px-3.5 py-2 text-xs">
                   <span className="font-mono font-semibold">{activeOrder.invoiceCode}</span>
                   <span className="badge badge-warning badge-sm font-mono tabular-nums">
@@ -988,7 +992,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
 
                     {qrisStatusMsg && (
                       <div
-                        className={`alert py-2.5 text-left text-xs ${
+                        className={`th-fade-up alert py-2.5 text-left text-xs ${
                           qrisStatusMsg.type === 'success'
                             ? 'alert-success'
                             : qrisStatusMsg.type === 'error'
@@ -1042,8 +1046,8 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             )}
 
             {checkoutStep === 'done' && activeOrder && (
-              <div className="space-y-4">
-                <div className="alert alert-success text-sm">
+              <div key="step-done" className="th-step-in space-y-4">
+                <div className="th-pop alert alert-success text-sm">
                   <span>Pembayaran lunas! Produk digital Anda siap digunakan.</span>
                 </div>
                 <div className="space-y-2">
@@ -1076,14 +1080,14 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
               </div>
             )}
           </div>
-          <div className="modal-backdrop" onClick={() => setCheckoutOpen(false)} />
+          <div className="modal-backdrop th-backdrop" onClick={() => setCheckoutOpen(false)} />
         </dialog>
       )}
 
       {/* Orders Modal */}
       {ordersOpen && (
         <dialog open className="modal modal-open modal-bottom sm:modal-middle">
-          <div className="modal-box max-w-lg border border-base-300 p-6">
+          <div className="th-sheet-box modal-box max-w-lg border border-base-300 p-6">
             <button
               type="button"
               onClick={() => setOrdersOpen(false)}
@@ -1180,14 +1184,14 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
               )}
             </div>
           </div>
-          <div className="modal-backdrop" onClick={() => setOrdersOpen(false)} />
+          <div className="modal-backdrop th-backdrop" onClick={() => setOrdersOpen(false)} />
         </dialog>
       )}
 
       {/* Login Modal */}
       {loginOpen && (
         <dialog open className="modal modal-open modal-bottom sm:modal-middle">
-          <div className="modal-box max-w-sm border border-base-300 p-6">
+          <div className="th-sheet-box modal-box max-w-sm border border-base-300 p-6">
             <button
               type="button"
               onClick={() => setLoginOpen(false)}
@@ -1238,14 +1242,14 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
               </p>
             </div>
           </div>
-          <div className="modal-backdrop" onClick={() => setLoginOpen(false)} />
+          <div className="modal-backdrop th-backdrop" onClick={() => setLoginOpen(false)} />
         </dialog>
       )}
 
       {/* FAQ Modal */}
       {faqOpen && (
         <dialog open className="modal modal-open modal-bottom sm:modal-middle">
-          <div className="modal-box max-w-lg border border-base-300 p-6">
+          <div className="th-sheet-box modal-box max-w-lg border border-base-300 p-6">
             <button
               type="button"
               onClick={() => setFaqOpen(false)}
@@ -1303,7 +1307,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
               </div>
             </div>
           </div>
-          <div className="modal-backdrop" onClick={() => setFaqOpen(false)} />
+          <div className="modal-backdrop th-backdrop" onClick={() => setFaqOpen(false)} />
         </dialog>
       )}
     </div>

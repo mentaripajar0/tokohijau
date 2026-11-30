@@ -313,7 +313,7 @@ export default function AdminProducts() {
       {/* Create / Edit Modal */}
       {formOpen && (
         <dialog open className="modal modal-open modal-bottom sm:modal-middle">
-          <div className="modal-box max-w-lg p-6">
+          <div className="th-sheet-box modal-box max-w-lg border border-base-300 p-6">
             <button
               type="button"
               onClick={() => setFormOpen(false)}

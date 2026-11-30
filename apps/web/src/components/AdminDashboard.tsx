@@ -96,25 +96,25 @@ export default function AdminDashboard() {
 
       {/* Stats Grid */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <div className="rounded-box border border-base-300 bg-base-100 p-4 sm:p-5">
+        <div style={{ '--stagger-i': 0 } as React.CSSProperties} className="th-fade-up rounded-box border border-base-300 bg-base-100 p-4 sm:p-5">
           <div className="text-xs font-medium text-base-content/60">Total Omzet</div>
           <div className="mt-1.5 text-xl font-extrabold tracking-tight text-primary tabular-nums sm:text-2xl">
             {formatRp(data.stats.totalRevenue)}
           </div>
         </div>
-        <div className="rounded-box border border-base-300 bg-base-100 p-4 sm:p-5">
+        <div style={{ '--stagger-i': 1 } as React.CSSProperties} className="th-fade-up rounded-box border border-base-300 bg-base-100 p-4 sm:p-5">
           <div className="text-xs font-medium text-base-content/60">Pesanan Lunas</div>
           <div className="mt-1.5 text-xl font-extrabold tracking-tight tabular-nums sm:text-2xl">
             {data.stats.paidOrders}
           </div>
         </div>
-        <div className="rounded-box border border-base-300 bg-base-100 p-4 sm:p-5">
+        <div style={{ '--stagger-i': 2 } as React.CSSProperties} className="th-fade-up rounded-box border border-base-300 bg-base-100 p-4 sm:p-5">
           <div className="text-xs font-medium text-base-content/60">Menunggu Bayar</div>
           <div className="mt-1.5 text-xl font-extrabold tracking-tight text-warning tabular-nums sm:text-2xl">
             {data.stats.pendingOrders}
           </div>
         </div>
-        <div className="rounded-box border border-base-300 bg-base-100 p-4 sm:p-5">
+        <div style={{ '--stagger-i': 3 } as React.CSSProperties} className="th-fade-up rounded-box border border-base-300 bg-base-100 p-4 sm:p-5">
           <div className="text-xs font-medium text-base-content/60">Produk Aktif</div>
           <div className="mt-1.5 text-xl font-extrabold tracking-tight tabular-nums sm:text-2xl">
             {data.stats.activeProducts}{' '}

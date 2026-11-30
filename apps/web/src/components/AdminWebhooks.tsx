@@ -185,7 +185,7 @@ export default function AdminWebhooks() {
 
       {selectedPayload !== null && (
         <dialog open className="modal modal-open">
-          <div className="modal-box max-w-2xl p-6">
+          <div className="th-sheet-box modal-box max-w-2xl border border-base-300 p-6">
             <button
               type="button"
               onClick={() => setSelectedPayload(null)}
