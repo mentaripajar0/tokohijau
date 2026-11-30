@@ -67,6 +67,19 @@ export const updateStockItemSchema = z.object({
     .max(2000, 'Isi kode / kupon stok maksimal 2000 karakter'),
 });
 
+export const updateCategoriesSchema = z.object({
+  categories: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(1, 'Nama kategori tidak boleh kosong')
+        .max(48, 'Nama kategori maksimal 48 karakter'),
+    )
+    .min(1, 'Minimal harus ada 1 pilihan kategori')
+    .max(50, 'Maksimal 50 pilihan kategori'),
+});
+
 export const createCouponSchema = z.object({
   code: z
     .string()

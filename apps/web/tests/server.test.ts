@@ -20,7 +20,12 @@ import {
   renderQrisSvg,
   validateStaticQris,
 } from '../src/server/qris';
-import { isSafeHttpsUrl, updateStockItemSchema } from '../src/server/validation';
+import { normalizeCategoryList } from '../src/server/settings';
+import {
+  isSafeHttpsUrl,
+  updateCategoriesSchema,
+  updateStockItemSchema,
+} from '../src/server/validation';
 import type { CloudflareEnv } from '../src/types';
 
 const dummyEnv = {} as CloudflareEnv;
@@ -352,6 +357,44 @@ describe('Telegram Bot Webhook Security', () => {
       customerCtx,
     );
     expect(auditCustRes.status).toBe(403);
+  });
+
+  it('validates and normalizes product category choices and protects /api/admin/categories', async () => {
+    expect(normalizeCategoryList(['  Digital ', 'digital', 'Voucher', '', 'Ebook'])).toEqual([
+      'Digital',
+      'Voucher',
+      'Ebook',
+    ]);
+    expect(updateCategoriesSchema.safeParse({ categories: ['Digital', 'Voucher'] }).success).toBe(true);
+    expect(updateCategoriesSchema.safeParse({ categories: [] }).success).toBe(false);
+    expect(updateCategoriesSchema.safeParse({ categories: ['   '] }).success).toBe(false);
+
+    const app = createApiApp();
+    const anonGet = await app.fetch(
+      new Request('https://tokohijau.test/api/admin/categories'),
+      { env: dummyEnv, user: null, isAdmin: false },
+    );
+    expect(anonGet.status).toBe(401);
+
+    const custPut = await app.fetch(
+      new Request('https://tokohijau.test/api/admin/categories', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ categories: ['Digital'] }),
+      }),
+      {
+        env: dummyEnv,
+        user: {
+          id: 'u1',
+          email: 'buyer@example.com',
+          name: 'Buyer',
+          emailVerified: true,
+          role: 'customer',
+        },
+        isAdmin: false,
+      },
+    );
+    expect(custPut.status).toBe(403);
   });
 });
 

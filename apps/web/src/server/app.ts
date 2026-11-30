@@ -37,7 +37,9 @@ import {
 import {
   getAdminStoreSettings,
   getEffectivePayhookSecret,
+  getProductCategories,
   getPublicStoreConfig,
+  saveProductCategories,
   upsertSetting,
 } from './settings';
 import {
@@ -59,6 +61,7 @@ import {
   createProductSchema,
   slugify,
   toggleCouponSchema,
+  updateCategoriesSchema,
   updateProductSchema,
   updateSettingsSchema,
   updateStockItemSchema,
@@ -789,6 +792,43 @@ export function createApiApp() {
 
     c.header('Cache-Control', 'no-store');
     return c.json({ ok: true, logs: rows });
+  });
+
+  // ---- Admin Product Categories ----
+  app.get('/admin/categories', async (c) => {
+    const categories = await getProductCategories(c.env.env);
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true, categories });
+  });
+
+  app.put('/admin/categories', async (c) => {
+    const env = c.env.env;
+    const body = await c.req.json().catch(() => null);
+    const parsed = updateCategoriesSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json(
+        {
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: parsed.error.issues[0]?.message ?? 'Daftar kategori tidak valid.',
+          },
+        },
+        400,
+      );
+    }
+
+    const categories = await saveProductCategories(env, parsed.data.categories);
+    await recordAuditLog(env, {
+      actorEmail: c.env.user!.email,
+      action: 'categories.update',
+      targetType: 'settings',
+      targetId: 'product_categories',
+      meta: { count: categories.length, categories },
+      ipAddress: getClientIp(c.req.raw),
+    });
+
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true, categories });
   });
 
   // ---- Admin Products ----

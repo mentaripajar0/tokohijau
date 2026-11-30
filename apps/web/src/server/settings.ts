@@ -161,6 +161,56 @@ export async function getEffectivePayhookSecret(env: CloudflareEnv): Promise<str
   return (dbSecret && dbSecret.trim()) || env.PAYHOOK_WEBHOOK_SECRET || '';
 }
 
+export const DEFAULT_PRODUCT_CATEGORIES = [
+  'Digital',
+  'Ebook',
+  'Voucher',
+  'Template',
+  'Akun & Lisensi',
+] as const;
+
+export function normalizeCategoryList(input: string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of input) {
+    const clean = raw.trim().slice(0, 48);
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(clean);
+  }
+  return result;
+}
+
+export async function getProductCategories(env?: CloudflareEnv): Promise<string[]> {
+  if (!env?.DB) return [...DEFAULT_PRODUCT_CATEGORIES];
+  const raw = await getSettingValue(env, 'product_categories');
+  if (!raw) return [...DEFAULT_PRODUCT_CATEGORIES];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(parsed)) {
+      const normalized = normalizeCategoryList(
+        parsed.filter((item): item is string => typeof item === 'string'),
+      );
+      if (normalized.length > 0) return normalized;
+    }
+  } catch {
+    // fallback to defaults
+  }
+  return [...DEFAULT_PRODUCT_CATEGORIES];
+}
+
+export async function saveProductCategories(
+  env: CloudflareEnv,
+  categories: string[],
+): Promise<string[]> {
+  const normalized = normalizeCategoryList(categories);
+  const finalList = normalized.length > 0 ? normalized : [...DEFAULT_PRODUCT_CATEGORIES];
+  await upsertSetting(env, 'product_categories', JSON.stringify(finalList));
+  return finalList;
+}
+
 export async function getStaticQrisPayload(env: CloudflareEnv): Promise<string> {
   const payload = await getSettingValue(env, 'qris_static_payload');
   return payload?.trim() ?? '';
