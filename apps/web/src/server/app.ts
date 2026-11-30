@@ -28,7 +28,12 @@ import {
   verifyPayhookSignature,
 } from './payhook';
 import { validateStaticQris } from './qris';
-import { checkRateLimit, getClientIp, recordAuditLog } from './rate-limit';
+import {
+  checkRateLimit,
+  getClientIp,
+  pruneExpiredOperationalData,
+  recordAuditLog,
+} from './rate-limit';
 import {
   getAdminStoreSettings,
   getEffectivePayhookSecret,
@@ -53,6 +58,7 @@ import {
   createCouponSchema,
   createProductSchema,
   slugify,
+  toggleCouponSchema,
   updateProductSchema,
   updateSettingsSchema,
   validateCouponRequestSchema,
@@ -335,11 +341,18 @@ export function createApiApp() {
 
     if (!update) return c.json({ ok: true });
 
-    // Helper command /id or /start to reveal Chat ID & User ID easily
+    // Helper command /id or /start: open during initial setup (when no adminUserIds configured yet),
+    // then strictly limited to whitelisted admin User IDs once configured
     if (update.message?.chat?.id && update.message.text) {
       const cmd = update.message.text.trim().split(/\s+/)[0].toLowerCase();
       if (cmd === '/id' || cmd === '/start' || cmd.startsWith('/id@')) {
-        await replyTelegramIdInfo(cfg.botToken, update.message.chat.id, update.message.from?.id);
+        const msgSenderId =
+          update.message.from?.id !== undefined ? String(update.message.from.id) : '';
+        const allowed =
+          cfg.adminUserIds.size === 0 || (Boolean(msgSenderId) && cfg.adminUserIds.has(msgSenderId));
+        if (allowed) {
+          await replyTelegramIdInfo(cfg.botToken, update.message.chat.id, update.message.from?.id);
+        }
       }
       return c.json({ ok: true });
     }
@@ -955,18 +968,22 @@ export function createApiApp() {
     }
 
     const now = Math.floor(Date.now() / 1000);
-    for (const rawItem of parsed.data.items) {
-      const encrypted = await encryptSecret(rawItem, env.ENCRYPTION_KEY);
-      await db.insert(productStocks).values({
+    const rowsToInsert = await Promise.all(
+      parsed.data.items.map(async (rawItem) => ({
         id: crypto.randomUUID(),
         productId,
-        contentEncrypted: encrypted,
-        status: 'available',
+        contentEncrypted: await encryptSecret(rawItem, env.ENCRYPTION_KEY),
+        status: 'available' as const,
         reservedOrderId: null,
         reservedUntil: null,
         soldAt: null,
         createdAt: now,
-      });
+      })),
+    );
+
+    const BATCH_SIZE = 50;
+    for (let i = 0; i < rowsToInsert.length; i += BATCH_SIZE) {
+      await db.insert(productStocks).values(rowsToInsert.slice(i, i + BATCH_SIZE));
     }
 
     await recordAuditLog(env, {
@@ -1135,18 +1152,29 @@ export function createApiApp() {
   app.patch('/admin/coupons/:id', async (c) => {
     const env = c.env.env;
     const id = c.req.param('id');
-    const body = (await c.req.json().catch(() => ({}))) as { isActive?: boolean };
-    if (typeof body.isActive !== 'boolean') {
-      return c.json({ error: { code: 'VALIDATION_ERROR', message: 'Status isActive wajib boolean.' } }, 400);
+    const body = await c.req.json().catch(() => null);
+    const parsed = toggleCouponSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json(
+        { error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message ?? 'Status isActive wajib boolean.' } },
+        400,
+      );
     }
     const db = createDb(env.DB);
-    await db.update(coupons).set({ isActive: body.isActive }).where(eq(coupons.id, id));
+    const updated = await db
+      .update(coupons)
+      .set({ isActive: parsed.data.isActive })
+      .where(eq(coupons.id, id))
+      .returning({ id: coupons.id });
+    if (updated.length === 0) {
+      return c.json({ error: { code: 'NOT_FOUND', message: 'Kupon tidak ditemukan.' } }, 404);
+    }
     await recordAuditLog(env, {
       actorEmail: c.env.user!.email,
       action: 'coupon.toggle',
       targetType: 'coupon',
       targetId: id,
-      meta: { isActive: body.isActive },
+      meta: { isActive: parsed.data.isActive },
       ipAddress: getClientIp(c.req.raw),
     });
     return c.json({ ok: true });
@@ -1156,7 +1184,13 @@ export function createApiApp() {
     const env = c.env.env;
     const id = c.req.param('id');
     const db = createDb(env.DB);
-    await db.delete(coupons).where(eq(coupons.id, id));
+    const deleted = await db
+      .delete(coupons)
+      .where(eq(coupons.id, id))
+      .returning({ id: coupons.id });
+    if (deleted.length === 0) {
+      return c.json({ error: { code: 'NOT_FOUND', message: 'Kupon tidak ditemukan.' } }, 404);
+    }
     await recordAuditLog(env, {
       actorEmail: c.env.user!.email,
       action: 'coupon.delete',
@@ -1170,6 +1204,7 @@ export function createApiApp() {
   // ---- Admin Webhooks ----
   app.get('/admin/webhooks', async (c) => {
     const env = c.env.env;
+    await pruneExpiredOperationalData(env);
     const db = createDb(env.DB);
     const logs = await db
       .select()

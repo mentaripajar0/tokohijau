@@ -1,10 +1,11 @@
 ---
+import { env } from 'cloudflare:workers';
 import { IconArrowLeft } from '@tabler/icons-react';
 import ThemeToggle from '../components/ThemeToggle';
 import StoreLayout from '../layouts/StoreLayout.astro';
 import { getPublicStoreConfig } from '../server/settings';
 
-const config = await getPublicStoreConfig(Astro.locals.runtime?.env);
+const config = await getPublicStoreConfig(env);
 ---
 
 <StoreLayout title={`Kebijakan Privasi — ${config.storeName}`}>

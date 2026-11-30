@@ -1,9 +1,10 @@
 ---
+import { env } from 'cloudflare:workers';
 import StorefrontApp from '../components/StorefrontApp';
 import StoreLayout from '../layouts/StoreLayout.astro';
 import { getPublicStoreConfig } from '../server/settings';
 
-const config = await getPublicStoreConfig(Astro.locals.runtime?.env);
+const config = await getPublicStoreConfig(env);
 ---
 
 <StoreLayout title={`${config.storeName} — Produk Digital Otomatis via QRIS`} description={config.tagline}>

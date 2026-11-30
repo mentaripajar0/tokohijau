@@ -15,11 +15,11 @@
     "db:migrate:remote": "wrangler d1 migrations apply tokohijau-db --remote"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "^12.6.0",
-    "@astrojs/react": "^4.2.0",
+    "@astrojs/cloudflare": "^14.4.9",
+    "@astrojs/react": "^7.1.9",
     "@tabler/icons-react": "^3.54.0",
     "@tailwindcss/vite": "^4.1.0",
-    "astro": "^5.7.0",
+    "astro": "^7.4.13",
     "better-auth": "^1.2.0",
     "daisyui": "^5.8.3",
     "drizzle-orm": "^0.45.4",
@@ -28,17 +28,17 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "tailwindcss": "^4.1.0",
-    "zod": "^3.24.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.4",
+    "@astrojs/check": "^0.9.12",
     "@cloudflare/workers-types": "^4.20250409.0",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "drizzle-kit": "^0.31.11",
     "typescript": "^5.8.0",
-    "vitest": "^3.1.0",
-    "wrangler": "^4.10.0"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.169.1"
   }
 }

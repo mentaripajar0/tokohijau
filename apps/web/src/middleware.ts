@@ -1,20 +1,47 @@
+import { env } from 'cloudflare:workers';
 import { defineMiddleware } from 'astro:middleware';
 import { resolveSession } from './server/auth';
 
-const BASE_SECURITY_HEADERS: Record<string, string> = {
+const STATIC_SECURITY_HEADERS: Record<string, string> = {
   'X-Frame-Options': 'DENY',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
-  'Content-Security-Policy':
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://api.cloudinary.com https://upload.imagekit.io; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com",
 };
 
 const MAX_API_BODY_BYTES = 256 * 1024; // 256 KB cap against memory/JSON DoS
 
-function applySecurityHeaders(response: Response, requestUrl: URL, sensitive: boolean): Response {
+function generateCspNonce(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+function buildCspHeader(nonce: string | null): string {
+  const scriptSrc = nonce ? `'self' 'nonce-${nonce}'` : "'none'";
+  return [
+    "default-src 'self'",
+    `script-src ${scriptSrc}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https:",
+    "connect-src 'self' https://api.cloudinary.com https://upload.imagekit.io",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self' https://accounts.google.com",
+  ].join('; ');
+}
+
+async function applySecurityHeaders(
+  response: Response,
+  requestUrl: URL,
+  sensitive: boolean,
+): Promise<Response> {
   const headers = new Headers(response.headers);
-  for (const [key, value] of Object.entries(BASE_SECURITY_HEADERS)) {
+  for (const [key, value] of Object.entries(STATIC_SECURITY_HEADERS)) {
     headers.set(key, value);
   }
   if (requestUrl.protocol === 'https:') {
@@ -25,6 +52,24 @@ function applySecurityHeaders(response: Response, requestUrl: URL, sensitive: bo
     headers.set('Pragma', 'no-cache');
     headers.append('Vary', 'Cookie');
   }
+
+  const contentType = headers.get('content-type') ?? '';
+  const isHtml = contentType.toLowerCase().includes('text/html');
+
+  if (isHtml) {
+    const nonce = generateCspNonce();
+    headers.set('Content-Security-Policy', buildCspHeader(nonce));
+    const html = await response.text();
+    const withNonces = html.replace(/<script(?=[\s>])/gi, `<script nonce="${nonce}"`);
+    headers.delete('content-length');
+    return new Response(withNonces, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  }
+
+  headers.set('Content-Security-Policy', buildCspHeader(null));
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
@@ -73,7 +118,6 @@ function isOriginAllowed(request: Request, configuredAppUrl?: string): boolean {
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
-  const env = context.locals.runtime?.env;
 
   // Reject oversized API mutation payloads before parsing
   if (pathname.startsWith('/api/') && isStateChangingMethod(context.request.method)) {

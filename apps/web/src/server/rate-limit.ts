@@ -80,3 +80,32 @@ export async function recordAuditLog(
     console.error('[AuditLog] Failed to write:', err);
   }
 }
+
+const PRUNE_INTERVAL_SECONDS = 6 * 60 * 60; // run at most once every 6 hours per isolate
+const RATE_LIMIT_RETENTION_SECONDS = 24 * 60 * 60; // 24 hours
+const WEBHOOK_LOG_RETENTION_SECONDS = 30 * 24 * 60 * 60; // 30 days
+let lastPruneEpochSec = 0;
+
+/**
+ * Opportunistically prune stale rate_limits (>24h) and old webhook_logs (>30d)
+ * to keep D1 storage lean without requiring external cron setup.
+ */
+export async function pruneExpiredOperationalData(env: CloudflareEnv | undefined): Promise<void> {
+  if (!env?.DB) return;
+  const now = Math.floor(Date.now() / 1000);
+  if (now - lastPruneEpochSec < PRUNE_INTERVAL_SECONDS) return;
+  lastPruneEpochSec = now;
+
+  try {
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM rate_limits WHERE window_start < ?').bind(
+        now - RATE_LIMIT_RETENTION_SECONDS,
+      ),
+      env.DB.prepare('DELETE FROM webhook_logs WHERE created_at < ?').bind(
+        now - WEBHOOK_LOG_RETENTION_SECONDS,
+      ),
+    ]);
+  } catch (err) {
+    console.error('[Prune] Operational data cleanup failed:', err);
+  }
+}

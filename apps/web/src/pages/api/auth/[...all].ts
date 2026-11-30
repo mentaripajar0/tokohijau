@@ -1,9 +1,9 @@
+import { env } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import { createAuth, isGoogleAuthConfigured } from '../../../server/auth';
 import { checkRateLimit, getClientIp } from '../../../server/rate-limit';
 
 const handle: APIRoute = async (context) => {
-  const env = context.locals.runtime?.env;
   if (!env?.DB || !isGoogleAuthConfigured(env)) {
     return Response.json(
       {

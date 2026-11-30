@@ -1,4 +1,5 @@
 ---
+import { env } from 'cloudflare:workers';
 import { IconArrowLeft } from '@tabler/icons-react';
 import ThemeToggle from '../components/ThemeToggle';
 import StoreLayout from '../layouts/StoreLayout.astro';
@@ -16,7 +17,7 @@ if (user) {
   return Astro.redirect(safeNext);
 }
 
-const googleReady = isGoogleAuthConfigured(Astro.locals.runtime?.env);
+const googleReady = isGoogleAuthConfigured(env);
 ---
 
 <StoreLayout title="Masuk — TokoHijau">
@@ -87,33 +88,7 @@ const googleReady = isGoogleAuthConfigured(Astro.locals.runtime?.env);
     </div>
   </div>
 
-  <script is:inline>
-    const btn = document.getElementById('google-signin-btn');
-    const errBox = document.getElementById('login-error');
-    btn?.addEventListener('click', async () => {
-      btn.setAttribute('disabled', 'true');
-      errBox?.classList.add('hidden');
-      const nextUrl = btn.getAttribute('data-next') || '/';
-      try {
-        const res = await fetch('/api/auth/sign-in/social', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'same-origin',
-          body: JSON.stringify({ provider: 'google', callbackURL: nextUrl }),
-        });
-        const data = await res.json();
-        if (data?.url) {
-          window.location.href = data.url;
-          return;
-        }
-        throw new Error(data?.error?.message || data?.message || 'Gagal memulai login Google.');
-      } catch (err) {
-        if (errBox) {
-          errBox.textContent = err instanceof Error ? err.message : 'Gagal memulai login Google.';
-          errBox.classList.remove('hidden');
-        }
-        btn.removeAttribute('disabled');
-      }
-    });
+  <script>
+    import '../scripts/loginClient';
   </script>
 </StoreLayout>

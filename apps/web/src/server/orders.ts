@@ -11,6 +11,7 @@ import {
 import type { CloudflareEnv, SessionUser } from '../types';
 import { decryptSecret } from './crypto';
 import { buildDynamicQris, renderQrisSvg } from './qris';
+import { pruneExpiredOperationalData } from './rate-limit';
 import { getStaticQrisPayload } from './settings';
 
 const ORDER_TTL_SECONDS = 15 * 60; // 15 minutes QRIS expiry
@@ -34,6 +35,7 @@ function generateInvoiceCode(): string {
  * Release expired pending orders and return their reserved stocks back to 'available'.
  */
 export async function releaseExpiredOrders(env: CloudflareEnv): Promise<void> {
+  await pruneExpiredOperationalData(env);
   const now = Math.floor(Date.now() / 1000);
   const db = createDb(env.DB);
 

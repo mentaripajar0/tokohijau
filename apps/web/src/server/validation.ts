@@ -76,6 +76,10 @@ export const createCouponSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
+export const toggleCouponSchema = z.object({
+  isActive: z.boolean({ message: 'Status isActive wajib boolean.' }),
+});
+
 export const checkoutSchema = z.object({
   items: z
     .array(
@@ -97,7 +101,7 @@ export const validateCouponRequestSchema = z.object({
 export const updateSettingsSchema = z.object({
   storeName: z.string().trim().min(2).max(80).optional(),
   tagline: z.string().trim().max(160).optional(),
-  supportEmail: z.string().trim().email().max(120).optional().or(z.literal('')),
+  supportEmail: z.email().trim().max(120).optional().or(z.literal('')),
   supportWhatsapp: z.string().trim().max(32).optional(),
   qrisStaticPayload: z.string().trim().max(1024).optional(),
   payhookWebhookSecret: z.string().trim().min(16).max(256).optional().or(z.literal('')),
