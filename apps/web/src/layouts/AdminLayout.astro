@@ -5,7 +5,6 @@ import {
   IconExternalLink,
   IconHistory,
   IconLayoutDashboard,
-  IconLogout,
   IconMenu2,
   IconMessageCircle,
   IconMoon,
@@ -15,6 +14,7 @@ import {
   IconSun,
   IconTicket,
 } from '@tabler/icons-react';
+import { AdminLogoutButton } from '../components/LogoutConfirmModal';
 import NotificationBell from '../components/NotificationBell';
 import '../styles/global.css';
 
@@ -103,17 +103,7 @@ const navItems = [
               <div class="text-xs font-semibold leading-tight">{user?.name ?? 'Admin'}</div>
               <div class="text-[11px] text-base-content/55">{user?.email ?? ''}</div>
             </div>
-            <span class="tooltip tooltip-bottom tooltip-end th-tip-mobile-only" data-tip="Keluar">
-              <button
-                id="admin-logout-btn"
-                type="button"
-                aria-label="Keluar"
-                class="btn btn-ghost btn-sm btn-square text-base-content/75 hover:text-error sm:w-auto sm:gap-1.5 sm:px-2.5 sm:text-xs"
-              >
-                <IconLogout size={17} stroke={1.75} aria-hidden="true" />
-                <span class="hidden sm:inline">Keluar</span>
-              </button>
-            </span>
+            <AdminLogoutButton client:load />
           </div>
         </header>
 

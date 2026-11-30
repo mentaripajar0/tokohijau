@@ -27,6 +27,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { readStoredCart, writeStoredCart } from '../lib/cartStorage';
 import type { PublicProduct, SessionUser, StorePublicConfig } from '../types';
 import BottomSheetModal from './BottomSheetModal';
+import LogoutConfirmModal from './LogoutConfirmModal';
 import NotificationBell from './NotificationBell';
 import SupportChatWidget from './SupportChatWidget';
 import ThemeToggle from './ThemeToggle';
@@ -129,6 +130,8 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [faqOpen, setFaqOpen] = useState(false);
+  const [logoutOpen, setLogoutOpen] = useState(false);
+  const [logoutBusy, setLogoutBusy] = useState(false);
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
@@ -401,10 +404,15 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
   };
 
   const handleSignOut = async () => {
-    await fetch('/api/auth/sign-out', { method: 'POST', credentials: 'same-origin' });
-    setUser(null);
-    setOrders([]);
-    window.location.reload();
+    setLogoutBusy(true);
+    try {
+      await fetch('/api/auth/sign-out', { method: 'POST', credentials: 'same-origin' });
+      setUser(null);
+      setOrders([]);
+      window.location.reload();
+    } catch {
+      setLogoutBusy(false);
+    }
   };
 
   const handleApplyCoupon = async () => {
@@ -708,7 +716,14 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                     </li>
                   )}
                   <li className="mt-1 border-t border-base-300 pt-1">
-                    <button type="button" onClick={handleSignOut} className="text-error">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        (document.activeElement as HTMLElement | null)?.blur();
+                        setLogoutOpen(true);
+                      }}
+                      className="text-error"
+                    >
                       <IconLogout size={16} stroke={1.75} aria-hidden="true" />
                       <span>Keluar</span>
                     </button>
@@ -1712,6 +1727,14 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
           </div>
         </div>
       </BottomSheetModal>
+
+      {/* Logout Confirmation Modal */}
+      <LogoutConfirmModal
+        open={logoutOpen}
+        busy={logoutBusy}
+        onClose={() => setLogoutOpen(false)}
+        onConfirm={handleSignOut}
+      />
 
       {/* Floating Support Ticket Chat */}
       <SupportChatWidget

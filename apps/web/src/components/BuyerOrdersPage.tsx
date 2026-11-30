@@ -24,6 +24,7 @@ import { readStoredCart } from '../lib/cartStorage';
 import type { SessionUser, StorePublicConfig } from '../types';
 import BottomSheetModal from './BottomSheetModal';
 import InvoiceDocument from './InvoiceDocument';
+import LogoutConfirmModal from './LogoutConfirmModal';
 import NotificationBell from './NotificationBell';
 import SupportChatWidget from './SupportChatWidget';
 import ThemeToggle from './ThemeToggle';
@@ -123,6 +124,8 @@ export default function BuyerOrdersPage({
 
   const [cartCount, setCartCount] = useState(0);
   const [notifRefreshTick, setNotifRefreshTick] = useState(0);
+  const [logoutOpen, setLogoutOpen] = useState(false);
+  const [logoutBusy, setLogoutBusy] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
 
@@ -396,8 +399,13 @@ export default function BuyerOrdersPage({
   };
 
   const handleSignOut = async () => {
-    await fetch('/api/auth/sign-out', { method: 'POST', credentials: 'same-origin' });
-    window.location.href = '/';
+    setLogoutBusy(true);
+    try {
+      await fetch('/api/auth/sign-out', { method: 'POST', credentials: 'same-origin' });
+      window.location.href = '/';
+    } catch {
+      setLogoutBusy(false);
+    }
   };
 
   const statusTabs: Array<{ key: StatusFilter; label: string }> = [
@@ -531,7 +539,14 @@ export default function BuyerOrdersPage({
                   </li>
                 )}
                 <li className="mt-1 border-t border-base-300 pt-1">
-                  <button type="button" onClick={handleSignOut} className="text-error">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      (document.activeElement as HTMLElement | null)?.blur();
+                      setLogoutOpen(true);
+                    }}
+                    className="text-error"
+                  >
                     <IconLogout size={16} stroke={1.75} aria-hidden="true" />
                     <span>Keluar</span>
                   </button>
@@ -1274,6 +1289,14 @@ export default function BuyerOrdersPage({
           </div>
         )}
       </BottomSheetModal>
+
+      {/* Logout Confirmation Modal */}
+      <LogoutConfirmModal
+        open={logoutOpen}
+        busy={logoutBusy}
+        onClose={() => setLogoutOpen(false)}
+        onConfirm={handleSignOut}
+      />
 
       {/* Floating Support Chat Widget */}
       <SupportChatWidget

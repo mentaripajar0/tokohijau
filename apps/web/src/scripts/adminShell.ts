@@ -29,11 +29,6 @@ document.getElementById('admin-theme-toggle')?.addEventListener('click', () => {
   syncIcons();
 });
 
-document.getElementById('admin-logout-btn')?.addEventListener('click', async () => {
-  await fetch('/api/auth/sign-out', { method: 'POST', credentials: 'same-origin' });
-  window.location.href = '/';
-});
-
 const toggle = document.getElementById('admin-drawer') as HTMLInputElement | null;
 const side = document.getElementById('admin-drawer-side');
 const panel = document.getElementById('admin-drawer-panel');
