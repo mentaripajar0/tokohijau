@@ -1,6 +1,5 @@
-import { eq } from 'drizzle-orm';
 import { createDb } from '../db';
-import { auditLogs, rateLimits } from '../db/schema';
+import { auditLogs } from '../db/schema';
 import type { CloudflareEnv } from '../types';
 
 export function getClientIp(request: Request): string {
@@ -12,7 +11,7 @@ export function getClientIp(request: Request): string {
 }
 
 /**
- * D1-backed fixed-window rate limiter safe across Cloudflare Workers isolates.
+ * Atomic D1-backed fixed-window rate limiter safe across concurrent Cloudflare Workers isolates.
  */
 export async function checkRateLimit(
   env: CloudflareEnv | undefined,
@@ -24,30 +23,33 @@ export async function checkRateLimit(
     return { allowed: true, remaining: limit, retryAfterSeconds: 0 };
   }
 
-  const db = createDb(env.DB);
   const now = Math.floor(Date.now() / 1000);
-  const rows = await db.select().from(rateLimits).where(eq(rateLimits.key, bucketKey)).limit(1);
-  const existing = rows[0];
+  const row = await env.DB.prepare(
+    `INSERT INTO rate_limits (key, count, window_start)
+     VALUES (?, 1, ?)
+     ON CONFLICT(key) DO UPDATE SET
+       count = CASE
+         WHEN (? - rate_limits.window_start) >= ? THEN 1
+         ELSE rate_limits.count + 1
+       END,
+       window_start = CASE
+         WHEN (? - rate_limits.window_start) >= ? THEN ?
+         ELSE rate_limits.window_start
+       END
+     RETURNING count, window_start`,
+  )
+    .bind(bucketKey, now, now, windowSeconds, now, windowSeconds, now)
+    .first<{ count: number; window_start: number }>();
 
-  if (!existing || now - existing.windowStart >= windowSeconds) {
-    await db
-      .insert(rateLimits)
-      .values({ key: bucketKey, count: 1, windowStart: now })
-      .onConflictDoUpdate({
-        target: rateLimits.key,
-        set: { count: 1, windowStart: now },
-      });
-    return { allowed: true, remaining: Math.max(0, limit - 1), retryAfterSeconds: 0 };
-  }
+  const count = Number(row?.count ?? 1);
+  const windowStart = Number(row?.window_start ?? now);
 
-  if (existing.count >= limit) {
-    const retryAfter = Math.max(1, windowSeconds - (now - existing.windowStart));
+  if (count > limit) {
+    const retryAfter = Math.max(1, windowSeconds - (now - windowStart));
     return { allowed: false, remaining: 0, retryAfterSeconds: retryAfter };
   }
 
-  const nextCount = existing.count + 1;
-  await db.update(rateLimits).set({ count: nextCount }).where(eq(rateLimits.key, bucketKey));
-  return { allowed: true, remaining: Math.max(0, limit - nextCount), retryAfterSeconds: 0 };
+  return { allowed: true, remaining: Math.max(0, limit - count), retryAfterSeconds: 0 };
 }
 
 export async function recordAuditLog(

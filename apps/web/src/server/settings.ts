@@ -44,11 +44,15 @@ async function loadRawMap(env: CloudflareEnv): Promise<Map<string, { value: stri
   const map = new Map<string, { value: string; isSecret: boolean }>();
   for (const row of rows) {
     let decoded = row.valueEncrypted;
-    if (row.isSecret && decoded.startsWith('v1:') && env.ENCRYPTION_KEY) {
-      try {
-        decoded = await decryptSecret(decoded, env.ENCRYPTION_KEY);
-      } catch {
+    if (row.isSecret && decoded.startsWith('v1:')) {
+      if (!env.ENCRYPTION_KEY) {
         decoded = '';
+      } else {
+        try {
+          decoded = await decryptSecret(decoded, env.ENCRYPTION_KEY);
+        } catch {
+          decoded = '';
+        }
       }
     }
     map.set(row.key, { value: decoded, isSecret: row.isSecret });
@@ -62,8 +66,13 @@ export async function getSettingValue(env: CloudflareEnv, key: string): Promise<
   const rows = await db.select().from(storeSettings).where(eq(storeSettings.key, key)).limit(1);
   const row = rows[0];
   if (!row) return null;
-  if (row.isSecret && row.valueEncrypted.startsWith('v1:') && env.ENCRYPTION_KEY) {
-    return decryptSecret(row.valueEncrypted, env.ENCRYPTION_KEY);
+  if (row.isSecret && row.valueEncrypted.startsWith('v1:')) {
+    if (!env.ENCRYPTION_KEY) return null;
+    try {
+      return await decryptSecret(row.valueEncrypted, env.ENCRYPTION_KEY);
+    } catch {
+      return null;
+    }
   }
   return row.valueEncrypted;
 }

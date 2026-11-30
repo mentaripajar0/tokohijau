@@ -1030,9 +1030,10 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
               <>
                 <div className="mx-auto w-56 rounded-2xl border border-base-300 bg-white p-3.5 shadow-xs">
                   {activeOrder.qrisSvg ? (
-                    <div
-                      className="w-full [&>svg]:h-auto [&>svg]:w-full"
-                      dangerouslySetInnerHTML={{ __html: activeOrder.qrisSvg }}
+                    <img
+                      src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(activeOrder.qrisSvg)}`}
+                      alt={`QRIS Pembayaran ${activeOrder.invoiceCode}`}
+                      className="h-auto w-full"
                     />
                   ) : (
                     <div className="py-16 text-xs text-slate-500">Memuat QRIS...</div>

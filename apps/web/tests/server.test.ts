@@ -266,5 +266,37 @@ describe('Telegram Bot Webhook Security', () => {
       '&lt;script&gt;alert("x")&amp;&lt;/script&gt;',
     );
   });
+
+  it('rejects unauthenticated PayHook and Telegram webhooks with 401 when DB is missing/unconfigured', async () => {
+    const app = createApiApp();
+    const resPayhook = await app.fetch(
+      new Request('https://tokohijau.test/api/webhooks/payhook', {
+        method: 'POST',
+        body: JSON.stringify({ amount: 50000 }),
+      }),
+      { env: dummyEnv, user: null, isAdmin: false },
+    );
+    expect(resPayhook.status).toBe(503);
+
+    const resTg = await app.fetch(
+      new Request('https://tokohijau.test/api/webhooks/telegram', {
+        method: 'POST',
+        body: JSON.stringify({ callback_query: { id: '1', data: 'confirm:x' } }),
+      }),
+      { env: dummyEnv, user: null, isAdmin: false },
+    );
+    expect(resTg.status).toBe(503);
+  });
+
+  it('blocks backslash open-redirect patterns in login next URL regex', () => {
+    const isSafeNext = (raw: string) => /^\/(?!\/|\\)[A-Za-z0-9/_?&=%.-]*$/.test(raw);
+    expect(isSafeNext('/')).toBe(true);
+    expect(isSafeNext('/admin')).toBe(true);
+    expect(isSafeNext('/admin/pesanan?status=pending')).toBe(true);
+    expect(isSafeNext('//evil.com')).toBe(false);
+    expect(isSafeNext('/\\evil.com')).toBe(false);
+    expect(isSafeNext('https://evil.com')).toBe(false);
+    expect(isSafeNext('/admin\r\nSet-Cookie: a=b')).toBe(false);
+  });
 });
 

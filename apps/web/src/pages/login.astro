@@ -7,7 +7,7 @@ import { isGoogleAuthConfigured } from '../server/auth';
 const user = Astro.locals.user;
 const isAdmin = Astro.locals.isAdmin;
 const rawNext = Astro.url.searchParams.get('next') ?? '/';
-const safeNext = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/';
+const safeNext = /^\/(?!\/|\\)[A-Za-z0-9/_?&=%.-]*$/.test(rawNext) ? rawNext : '/';
 
 if (user) {
   if (safeNext.startsWith('/admin') && !isAdmin) {

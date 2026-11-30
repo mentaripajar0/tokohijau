@@ -10,6 +10,8 @@ const BASE_SECURITY_HEADERS: Record<string, string> = {
     "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://api.cloudinary.com https://upload.imagekit.io; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com",
 };
 
+const MAX_API_BODY_BYTES = 256 * 1024; // 256 KB cap against memory/JSON DoS
+
 function applySecurityHeaders(response: Response, requestUrl: URL, sensitive: boolean): Response {
   const headers = new Headers(response.headers);
   for (const [key, value] of Object.entries(BASE_SECURITY_HEADERS)) {
@@ -21,6 +23,7 @@ function applySecurityHeaders(response: Response, requestUrl: URL, sensitive: bo
   if (sensitive) {
     headers.set('Cache-Control', 'no-store, private, max-age=0');
     headers.set('Pragma', 'no-cache');
+    headers.append('Vary', 'Cookie');
   }
   return new Response(response.body, {
     status: response.status,
@@ -71,7 +74,21 @@ function isOriginAllowed(request: Request, configuredAppUrl?: string): boolean {
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
   const env = context.locals.runtime?.env;
-  const isSensitive = isAdminPath(pathname) || pathname.startsWith('/api/');
+
+  // Reject oversized API mutation payloads before parsing
+  if (pathname.startsWith('/api/') && isStateChangingMethod(context.request.method)) {
+    const contentLength = Number.parseInt(context.request.headers.get('content-length') ?? '0', 10);
+    if (Number.isFinite(contentLength) && contentLength > MAX_API_BODY_BYTES) {
+      return applySecurityHeaders(
+        Response.json(
+          { error: { code: 'PAYLOAD_TOO_LARGE', message: 'Ukuran payload melebihi batas maksimal.' } },
+          { status: 413 },
+        ),
+        context.url,
+        true,
+      );
+    }
+  }
 
   // CSRF / Origin guard on state-changing API mutations (excluding Better Auth & signed webhooks)
   const isWebhookPath =
@@ -104,6 +121,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
     context.locals.user = null;
     context.locals.isAdmin = false;
   }
+
+  // Never allow shared proxies/CDNs to cache admin pages, APIs, login, or any authenticated SSR HTML
+  const isSensitive =
+    isAdminPath(pathname) ||
+    pathname.startsWith('/api/') ||
+    pathname === '/login' ||
+    Boolean(context.locals.user);
 
   // Lapis 1: Zero-trust Admin API Guard
   if (isAdminApiPath(pathname)) {

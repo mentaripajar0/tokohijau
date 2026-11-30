@@ -14,6 +14,8 @@ import { buildDynamicQris, renderQrisSvg } from './qris';
 import { getStaticQrisPayload } from './settings';
 
 const ORDER_TTL_SECONDS = 15 * 60; // 15 minutes QRIS expiry
+const MAX_ACTIVE_PENDING_ORDERS_PER_USER = 3;
+const MAX_QTY_PER_PRODUCT = 20;
 
 function generateInvoiceCode(): string {
   const now = new Date();
@@ -82,8 +84,21 @@ export async function evaluateCoupon(
   if (coupon.expiresAt && coupon.expiresAt <= now) {
     return { valid: false, discountAmount: 0, message: 'Kupon sudah kedaluwarsa.' };
   }
-  if (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses) {
-    return { valid: false, discountAmount: 0, message: 'Kuota kupon sudah habis.' };
+  if (coupon.maxUses !== null) {
+    const [pendingRow] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(orders)
+      .where(
+        and(
+          eq(orders.couponCode, coupon.code),
+          eq(orders.status, 'pending'),
+          gt(orders.expiresAt, now),
+        ),
+      );
+    const pendingUses = Number(pendingRow?.count ?? 0);
+    if (coupon.usedCount + pendingUses >= coupon.maxUses) {
+      return { valid: false, discountAmount: 0, message: 'Kuota kupon sudah habis.' };
+    }
   }
   if (subtotal < coupon.minPurchase) {
     return {
@@ -162,10 +177,31 @@ export async function createCheckoutOrder(
   const now = Math.floor(Date.now() / 1000);
   const expiresAt = now + ORDER_TTL_SECONDS;
 
-  // Deduplicate cart items by productId
+  // Prevent inventory-hoarding DoS & unique-code exhaustion by capping active pending orders per user
+  const [activeUserPending] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(orders)
+    .where(
+      and(
+        eq(orders.userId, user.id),
+        eq(orders.status, 'pending'),
+        gt(orders.expiresAt, now),
+      ),
+    );
+  if (Number(activeUserPending?.count ?? 0) >= MAX_ACTIVE_PENDING_ORDERS_PER_USER) {
+    throw new Error(
+      `Anda masih memiliki ${MAX_ACTIVE_PENDING_ORDERS_PER_USER} pesanan menunggu pembayaran. Selesaikan atau batalkan terlebih dahulu.`,
+    );
+  }
+
+  // Deduplicate cart items by productId and enforce per-product quantity ceiling
   const qtyByProduct = new Map<string, number>();
   for (const item of cartItems) {
-    qtyByProduct.set(item.productId, (qtyByProduct.get(item.productId) ?? 0) + item.quantity);
+    const nextQty = (qtyByProduct.get(item.productId) ?? 0) + item.quantity;
+    if (nextQty > MAX_QTY_PER_PRODUCT) {
+      throw new Error(`Maksimal ${MAX_QTY_PER_PRODUCT} unit per produk dalam satu pesanan.`);
+    }
+    qtyByProduct.set(item.productId, nextQty);
   }
   const productIds = Array.from(qtyByProduct.keys());
   const dbProducts = await db
@@ -305,8 +341,74 @@ export async function createCheckoutOrder(
 }
 
 /**
+ * Atomically cancel a 'pending' order and release its reserved stock.
+ * Safe against race conditions with concurrent Payhook / Admin confirmation.
+ */
+export async function cancelPendingOrder(
+  env: CloudflareEnv,
+  orderId: string,
+  ownerUserId?: string,
+): Promise<
+  | { cancelled: true; invoiceCode: string }
+  | { cancelled: false; reason: 'not_found' | 'invalid_state'; invoiceCode?: string; currentStatus?: string }
+> {
+  const db = createDb(env.DB);
+  const existingRows = await db
+    .select({
+      id: orders.id,
+      invoiceCode: orders.invoiceCode,
+      status: orders.status,
+      userId: orders.userId,
+    })
+    .from(orders)
+    .where(ownerUserId ? and(eq(orders.id, orderId), eq(orders.userId, ownerUserId)) : eq(orders.id, orderId))
+    .limit(1);
+
+  const ord = existingRows[0];
+  if (!ord) {
+    return { cancelled: false, reason: 'not_found' };
+  }
+  if (ord.status !== 'pending') {
+    return {
+      cancelled: false,
+      reason: 'invalid_state',
+      invoiceCode: ord.invoiceCode,
+      currentStatus: ord.status,
+    };
+  }
+
+  const transition = ownerUserId
+    ? await env.DB.prepare(
+        `UPDATE orders SET status = 'cancelled' WHERE id = ? AND user_id = ? AND status = 'pending'`,
+      )
+        .bind(ord.id, ownerUserId)
+        .run()
+    : await env.DB.prepare(
+        `UPDATE orders SET status = 'cancelled' WHERE id = ? AND status = 'pending'`,
+      )
+        .bind(ord.id)
+        .run();
+
+  if ((transition.meta?.changes ?? 0) !== 1) {
+    return {
+      cancelled: false,
+      reason: 'invalid_state',
+      invoiceCode: ord.invoiceCode,
+      currentStatus: 'changed',
+    };
+  }
+
+  await db
+    .update(productStocks)
+    .set({ status: 'available', reservedOrderId: null, reservedUntil: null })
+    .where(and(eq(productStocks.reservedOrderId, ord.id), eq(productStocks.status, 'reserved')));
+
+  return { cancelled: true, invoiceCode: ord.invoiceCode };
+}
+
+/**
  * Atomically mark a pending order as 'paid' and fulfill all digital deliveries.
- * Safe against concurrent webhook / manual confirm race conditions.
+ * Safe against concurrent webhook / manual confirm / cancel race conditions.
  */
 export async function confirmOrderPaid(
   env: CloudflareEnv,
@@ -356,19 +458,24 @@ export async function confirmOrderPaid(
         );
 
       for (const stock of reserved) {
-        await db
-          .update(productStocks)
-          .set({ status: 'sold', soldAt: now })
-          .where(eq(productStocks.id, stock.id));
+        const soldRes = await env.DB.prepare(
+          `UPDATE product_stocks
+           SET status = 'sold', sold_at = ?
+           WHERE id = ? AND reserved_order_id = ? AND status = 'reserved'`,
+        )
+          .bind(now, stock.id, order.id)
+          .run();
 
-        await db.insert(orderDeliveries).values({
-          id: crypto.randomUUID(),
-          orderId: order.id,
-          productId: item.productId,
-          productName: item.productName,
-          contentEncrypted: stock.contentEncrypted,
-          createdAt: now,
-        });
+        if ((soldRes.meta?.changes ?? 0) === 1) {
+          await db.insert(orderDeliveries).values({
+            id: crypto.randomUUID(),
+            orderId: order.id,
+            productId: item.productId,
+            productName: item.productName,
+            contentEncrypted: stock.contentEncrypted,
+            createdAt: now,
+          });
+        }
       }
     } else {
       const prodRows = await db
@@ -390,12 +497,15 @@ export async function confirmOrderPaid(
     }
   }
 
-  // Increment coupon usage atomically if coupon was used
+  // Increment coupon usage atomically within max_uses bound if coupon was used
   if (order.couponCode) {
-    await db
-      .update(coupons)
-      .set({ usedCount: sql`${coupons.usedCount} + 1` })
-      .where(eq(coupons.code, order.couponCode));
+    await env.DB.prepare(
+      `UPDATE coupons
+       SET used_count = used_count + 1
+       WHERE code = ? AND (max_uses IS NULL OR used_count < max_uses)`,
+    )
+      .bind(order.couponCode)
+      .run();
   }
 
   return { alreadyPaid: false, orderId: order.id, invoiceCode: order.invoiceCode };

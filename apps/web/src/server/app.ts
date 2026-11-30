@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { createDb } from '../db';
 import {
@@ -14,6 +14,7 @@ import type { CloudflareEnv, PublicProduct, SessionUser } from '../types';
 import { getAdminEmailSet } from './auth';
 import { encryptSecret, signHmacSha256Hex } from './crypto';
 import {
+  cancelPendingOrder,
   confirmOrderPaid,
   createCheckoutOrder,
   evaluateCoupon,
@@ -37,6 +38,7 @@ import {
 import {
   answerTelegramCallback,
   editTelegramMessageStatus,
+  escapeTelegramHtml,
   getTelegramConfig,
   registerTelegramWebhook,
   replyTelegramIdInfo,
@@ -156,32 +158,38 @@ export function createApiApp() {
     const secret = await getEffectivePayhookSecret(env);
     const db = createDb(env.DB);
     const now = Math.floor(Date.now() / 1000);
-    const parsed = await parsePayhookPayload(rawBody);
 
+    // Verify timestamp & HMAC-SHA256 BEFORE parsing/trusting any payload fields
     const tsHeader = extractWebhookTimestamp(c.req.raw.headers);
     const tsValid = validateWebhookTimestamp(tsHeader, now);
     const sigValid =
       Boolean(secret) && tsValid && (await verifyPayhookSignature(rawBody, c.req.raw.headers, secret));
 
     if (!sigValid) {
-      await db.insert(webhookLogs).values({
-        id: crypto.randomUUID(),
-        eventId: null,
-        eventType: parsed.eventType,
-        invoiceCode: parsed.invoiceCode,
-        amount: parsed.amount,
-        signatureValid: false,
-        httpStatus: 401,
-        processingMs: Date.now() - started,
-        rawPayload: parsed.rawSummary,
-        note: tsValid ? 'Signature HMAC-SHA256 tidak valid' : 'Timestamp webhook kedaluwarsa',
-        createdAt: now,
-      });
+      // Cap invalid-signature DB log writes per IP to prevent D1 log-flooding DoS
+      const logRl = await checkRateLimit(env, `webhook_invalid_log:${ip}`, 10, 300);
+      if (logRl.allowed) {
+        await db.insert(webhookLogs).values({
+          id: crypto.randomUUID(),
+          eventId: null,
+          eventType: 'unauthorized',
+          invoiceCode: null,
+          amount: null,
+          signatureValid: false,
+          httpStatus: 401,
+          processingMs: Date.now() - started,
+          rawPayload: rawBody.slice(0, 300),
+          note: tsValid ? 'Signature HMAC-SHA256 tidak valid' : 'Timestamp webhook kedaluwarsa',
+          createdAt: now,
+        });
+      }
       return c.json(
         { error: { code: 'INVALID_SIGNATURE', message: 'Signature webhook tidak valid.' } },
         401,
       );
     }
+
+    const parsed = await parsePayhookPayload(rawBody);
 
     // Idempotency check
     const existingLog = await db
@@ -296,6 +304,15 @@ export function createApiApp() {
       return c.json({ error: { code: 'DB_UNAVAILABLE', message: 'Database belum siap.' } }, 503);
     }
 
+    const ip = getClientIp(c.req.raw);
+    const rl = await checkRateLimit(env, `tg_webhook:${ip}`, 60, 60);
+    if (!rl.allowed) {
+      return c.json(
+        { error: { code: 'RATE_LIMITED', message: 'Terlalu banyak permintaan webhook Telegram.' } },
+        429,
+      );
+    }
+
     const cfg = await getTelegramConfig(env);
     const providedToken = c.req.header('x-telegram-bot-api-secret-token') ?? null;
     if (!cfg.botToken || !cfg.webhookSecret || !verifyTelegramSecretToken(providedToken, cfg.webhookSecret)) {
@@ -335,6 +352,7 @@ export function createApiApp() {
     const senderLabel = cb.from?.username
       ? `@${cb.from.username}`
       : cb.from?.first_name || `ID:${senderId}`;
+    const safeSenderLabel = escapeTelegramHtml(senderLabel);
 
     if (!senderId || !cfg.adminUserIds.has(senderId)) {
       await recordAuditLog(env, {
@@ -342,7 +360,7 @@ export function createApiApp() {
         action: 'telegram.callback_rejected',
         targetType: 'order',
         meta: { data: cb.data },
-        ipAddress: getClientIp(c.req.raw),
+        ipAddress: ip,
       });
       await answerTelegramCallback(
         cfg.botToken,
@@ -359,7 +377,6 @@ export function createApiApp() {
       return c.json({ ok: true });
     }
 
-    const db = createDb(env.DB);
     await releaseExpiredOrders(env);
 
     if (action === 'confirm') {
@@ -371,7 +388,7 @@ export function createApiApp() {
           targetType: 'order',
           targetId: orderId,
           meta: { invoiceCode: res.invoiceCode, actor: senderLabel, alreadyPaid: res.alreadyPaid },
-          ipAddress: getClientIp(c.req.raw),
+          ipAddress: ip,
         });
         await answerTelegramCallback(
           cfg.botToken,
@@ -386,7 +403,7 @@ export function createApiApp() {
             cb.message.chat.id,
             cb.message.message_id,
             cb.message.text ?? `Invoice ${res.invoiceCode}`,
-            `✅ <b>LUNAS</b> — Dikonfirmasi via Telegram oleh <b>${senderLabel}</b>`,
+            `✅ <b>LUNAS</b> — Dikonfirmasi via Telegram oleh <b>${safeSenderLabel}</b>`,
           );
         }
       } catch (err) {
@@ -400,46 +417,34 @@ export function createApiApp() {
       return c.json({ ok: true });
     }
 
-    // Cancel pending order & release stock
-    const rows = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
-    const ord = rows[0];
-    if (!ord) {
-      await answerTelegramCallback(cfg.botToken, cb.id, 'Pesanan tidak ditemukan.', true);
+    // Atomically cancel pending order & release stock
+    const cancelRes = await cancelPendingOrder(env, orderId);
+    if (!cancelRes.cancelled) {
+      const msg =
+        cancelRes.reason === 'not_found'
+          ? 'Pesanan tidak ditemukan.'
+          : `Pesanan ${cancelRes.invoiceCode ?? ''} sudah berstatus "${cancelRes.currentStatus ?? 'berubah'}".`;
+      await answerTelegramCallback(cfg.botToken, cb.id, msg, true);
       return c.json({ ok: true });
     }
-    if (ord.status !== 'pending') {
-      await answerTelegramCallback(
-        cfg.botToken,
-        cb.id,
-        `Pesanan ${ord.invoiceCode} sudah berstatus "${ord.status}".`,
-        true,
-      );
-      return c.json({ ok: true });
-    }
-
-    await db.update(orders).set({ status: 'cancelled' }).where(eq(orders.id, ord.id));
-    await db
-      .update(productStocks)
-      .set({ status: 'available', reservedOrderId: null, reservedUntil: null })
-      .where(and(eq(productStocks.reservedOrderId, ord.id), eq(productStocks.status, 'reserved')));
 
     await recordAuditLog(env, {
       actorEmail: `telegram:${senderId}`,
       action: 'order.telegram_cancel',
       targetType: 'order',
-      targetId: ord.id,
-      meta: { invoiceCode: ord.invoiceCode, actor: senderLabel },
-      ipAddress: getClientIp(c.req.raw),
+      targetId: orderId,
+      meta: { invoiceCode: cancelRes.invoiceCode, actor: senderLabel },
+      ipAddress: ip,
     });
 
-    await answerTelegramCallback(cfg.botToken, cb.id, `❌ Pesanan ${ord.invoiceCode} dibatalkan.`);
+    await answerTelegramCallback(cfg.botToken, cb.id, `❌ Pesanan ${cancelRes.invoiceCode} dibatalkan.`);
     if (cb.message?.chat?.id && cb.message.message_id) {
       await editTelegramMessageStatus(
         cfg.botToken,
         cb.message.chat.id,
         cb.message.message_id,
-        cb.message.text ?? `Invoice ${ord.invoiceCode}`,
-        `❌ <b>DIBATALKAN</b> oleh <b>${senderLabel}</b> (stok dilepas)`,
+        cb.message.text ?? `Invoice ${cancelRes.invoiceCode}`,
+        `❌ <b>DIBATALKAN</b> oleh <b>${safeSenderLabel}</b> (stok dilepas)`,
       );
     }
 
@@ -541,27 +546,21 @@ export function createApiApp() {
       return c.json({ error: { code: 'UNAUTHORIZED', message: 'Silakan masuk terlebih dahulu.' } }, 401);
     }
     const env = c.env.env;
-    const db = createDb(env.DB);
+    const rl = await checkRateLimit(env, `cancel:${user.id}`, 15, 60);
+    if (!rl.allowed) {
+      return c.json({ error: { code: 'RATE_LIMITED', message: 'Terlalu banyak permintaan pembatalan.' } }, 429);
+    }
     const orderId = c.req.param('id');
-
-    const rows = await db
-      .select()
-      .from(orders)
-      .where(and(eq(orders.id, orderId), eq(orders.userId, user.id)))
-      .limit(1);
-    const ord = rows[0];
-    if (!ord) {
-      return c.json({ error: { code: 'NOT_FOUND', message: 'Pesanan tidak ditemukan.' } }, 404);
+    const res = await cancelPendingOrder(env, orderId, user.id);
+    if (!res.cancelled) {
+      if (res.reason === 'not_found') {
+        return c.json({ error: { code: 'NOT_FOUND', message: 'Pesanan tidak ditemukan.' } }, 404);
+      }
+      return c.json(
+        { error: { code: 'INVALID_STATE', message: 'Hanya pesanan menunggu bayar yang dapat dibatalkan.' } },
+        400,
+      );
     }
-    if (ord.status !== 'pending') {
-      return c.json({ error: { code: 'INVALID_STATE', message: 'Hanya pesanan menunggu bayar yang dapat dibatalkan.' } }, 400);
-    }
-
-    await db.update(orders).set({ status: 'cancelled' }).where(eq(orders.id, ord.id));
-    await db
-      .update(productStocks)
-      .set({ status: 'available', reservedOrderId: null, reservedUntil: null })
-      .where(and(eq(productStocks.reservedOrderId, ord.id), eq(productStocks.status, 'reserved')));
 
     return c.json({ ok: true });
   });
@@ -720,7 +719,14 @@ export function createApiApp() {
       }));
 
     const recentOrders = await db
-      .select()
+      .select({
+        id: orders.id,
+        invoiceCode: orders.invoiceCode,
+        userEmail: orders.userEmail,
+        totalAmount: orders.totalAmount,
+        status: orders.status,
+        createdAt: orders.createdAt,
+      })
       .from(orders)
       .orderBy(desc(orders.createdAt))
       .limit(10);
@@ -991,7 +997,11 @@ export function createApiApp() {
           .limit(100)
       : await db.select().from(orders).orderBy(desc(orders.createdAt)).limit(100);
 
-    const allItems = await db.select().from(orderItems);
+    const orderIds = rows.map((o) => o.id);
+    const allItems =
+      orderIds.length > 0
+        ? await db.select().from(orderItems).where(inArray(orderItems.orderId, orderIds))
+        : [];
     const itemsByOrder = new Map<string, typeof allItems>();
     for (const it of allItems) {
       const arr = itemsByOrder.get(it.orderId) ?? [];
@@ -1002,7 +1012,22 @@ export function createApiApp() {
     return c.json({
       ok: true,
       orders: rows.map((o) => ({
-        ...o,
+        id: o.id,
+        invoiceCode: o.invoiceCode,
+        userId: o.userId,
+        userEmail: o.userEmail,
+        userName: o.userName,
+        status: o.status,
+        subtotal: o.subtotal,
+        discountAmount: o.discountAmount,
+        uniqueCode: o.uniqueCode,
+        totalAmount: o.totalAmount,
+        couponCode: o.couponCode,
+        paymentMethod: o.paymentMethod,
+        paidAt: o.paidAt,
+        expiresAt: o.expiresAt,
+        confirmedBy: o.confirmedBy,
+        createdAt: o.createdAt,
         items: itemsByOrder.get(o.id) ?? [],
       })),
     });
@@ -1032,30 +1057,22 @@ export function createApiApp() {
 
   app.post('/admin/orders/:id/cancel', async (c) => {
     const env = c.env.env;
-    const db = createDb(env.DB);
     const id = c.req.param('id');
 
-    const rows = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
-    const ord = rows[0];
-    if (!ord) {
-      return c.json({ error: { code: 'NOT_FOUND', message: 'Pesanan tidak ditemukan.' } }, 404);
-    }
-    if (ord.status !== 'pending') {
+    const res = await cancelPendingOrder(env, id);
+    if (!res.cancelled) {
+      if (res.reason === 'not_found') {
+        return c.json({ error: { code: 'NOT_FOUND', message: 'Pesanan tidak ditemukan.' } }, 404);
+      }
       return c.json({ error: { code: 'INVALID_STATE', message: 'Hanya pesanan pending yang bisa dibatalkan.' } }, 400);
     }
-
-    await db.update(orders).set({ status: 'cancelled' }).where(eq(orders.id, ord.id));
-    await db
-      .update(productStocks)
-      .set({ status: 'available', reservedOrderId: null, reservedUntil: null })
-      .where(and(eq(productStocks.reservedOrderId, ord.id), eq(productStocks.status, 'reserved')));
 
     await recordAuditLog(env, {
       actorEmail: c.env.user!.email,
       action: 'order.cancel',
       targetType: 'order',
       targetId: id,
-      meta: { invoiceCode: ord.invoiceCode },
+      meta: { invoiceCode: res.invoiceCode },
       ipAddress: getClientIp(c.req.raw),
     });
 
