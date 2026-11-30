@@ -552,6 +552,17 @@ export async function confirmOrderPaid(
       .run();
   }
 
+  // Keep custom manual sold counts progressing live whenever new paid purchases complete
+  for (const item of items) {
+    await env.DB.prepare(
+      `UPDATE products
+       SET manual_sold_count = manual_sold_count + ?, updated_at = ?
+       WHERE id = ? AND use_manual_sold_count = 1`,
+    )
+      .bind(item.quantity, now, item.productId)
+      .run();
+  }
+
   const formattedTotal = `Rp ${order.totalAmount.toLocaleString('id-ID')}`;
   await Promise.all([
     createBuyerNotification(env, {

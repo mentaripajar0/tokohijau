@@ -1011,7 +1011,7 @@ export default function AdminProducts() {
                 <div className="text-xs font-semibold">Atur Jumlah Terjual Manual</div>
                 <div className="text-[11px] text-base-content/60">
                   {useManualSoldCount
-                    ? 'Angka manual ditampilkan di katalog pembeli.'
+                    ? 'Angka manual ditampilkan dan otomatis bertambah tiap ada transaksi lunas baru.'
                     : `Otomatis dari transaksi lunas (${editingRealSoldCount.toLocaleString('id-ID')} terjual).`}
                 </div>
               </div>
