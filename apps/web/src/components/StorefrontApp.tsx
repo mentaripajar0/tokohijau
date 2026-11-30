@@ -1323,9 +1323,6 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             </svg>
             <span>{loginBusy ? 'Mengarahkan ke Google...' : 'Lanjutkan dengan Google'}</span>
           </button>
-          <p className="text-center text-xs text-base-content/50">
-            Tanpa password tambahan — cepat &amp; aman.
-          </p>
         </div>
       </BottomSheetModal>
 
