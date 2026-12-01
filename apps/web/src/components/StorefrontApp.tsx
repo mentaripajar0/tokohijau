@@ -5,8 +5,6 @@ import {
   IconBrandTelegram,
   IconCheck,
   IconCopy,
-  IconFileText,
-  IconHelpCircle,
   IconLogin2,
   IconLogout,
   IconMinus,
@@ -15,7 +13,6 @@ import {
   IconReceipt,
   IconRefresh,
   IconSearch,
-  IconShieldCheck,
   IconShieldLock,
   IconShoppingCart,
   IconShoppingCartPlus,
@@ -130,7 +127,6 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
   const [loginOpen, setLoginOpen] = useState(false);
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginError, setLoginError] = useState('');
-  const [faqOpen, setFaqOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
 
@@ -787,12 +783,6 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                       <span>Pesanan Saya</span>
                     </button>
                   </li>
-                  <li>
-                    <button type="button" onClick={() => setFaqOpen(true)}>
-                      <IconHelpCircle size={16} stroke={1.75} aria-hidden="true" />
-                      <span>Bantuan &amp; FAQ</span>
-                    </button>
-                  </li>
                   {isAdmin && (
                     <li>
                       <a href="/admin">
@@ -1211,26 +1201,9 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
 
       {/* Clean Minimal Footer */}
       <footer className="mt-10 border-t border-base-300 bg-base-100">
-        <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs text-base-content/60 sm:flex-row sm:px-6">
+        <div className="mx-auto flex max-w-5xl items-center justify-center gap-2 px-4 py-6 text-xs text-base-content/60 sm:px-6">
+          <BrandLogo size={18} />
           <div className="font-semibold text-base-content">{config.storeName}</div>
-          <div className="flex flex-wrap items-center justify-center gap-4">
-            <button
-              type="button"
-              onClick={() => setFaqOpen(true)}
-              className="link link-hover inline-flex items-center gap-1"
-            >
-              <IconHelpCircle size={14} stroke={1.75} aria-hidden="true" />
-              <span>Bantuan</span>
-            </button>
-            <a href="/privasi" className="link link-hover inline-flex items-center gap-1">
-              <IconShieldCheck size={14} stroke={1.75} aria-hidden="true" />
-              <span>Privasi</span>
-            </a>
-            <a href="/syarat" className="link link-hover inline-flex items-center gap-1">
-              <IconFileText size={14} stroke={1.75} aria-hidden="true" />
-              <span>Syarat</span>
-            </a>
-          </div>
         </div>
       </footer>
 
@@ -1769,68 +1742,6 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             </svg>
             <span>{loginBusy ? 'Mengarahkan ke Google...' : 'Lanjutkan dengan Google'}</span>
           </button>
-        </div>
-      </BottomSheetModal>
-
-      {/* FAQ Modal */}
-      <BottomSheetModal
-        open={faqOpen}
-        onClose={() => setFaqOpen(false)}
-        title="Bantuan"
-        icon={
-          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/12 text-primary">
-            <IconHelpCircle size={19} stroke={1.75} aria-hidden="true" />
-          </span>
-        }
-        size="lg"
-        closeLabel="Tutup bantuan"
-      >
-        <div className="space-y-2">
-          <div className="collapse collapse-arrow border border-base-300 bg-base-200/40">
-            <input type="radio" name="aevin-faq" defaultChecked />
-            <div className="collapse-title py-3 text-sm font-semibold">
-              Cara membeli produk
-            </div>
-            <div className="collapse-content text-xs leading-relaxed text-base-content/75">
-              <p>
-                Login dengan Google, pilih produk, lalu bayar sesuai nominal QRIS. Produk muncul di menu Pesanan setelah dibayar.
-              </p>
-            </div>
-          </div>
-          <div className="collapse collapse-arrow border border-base-300 bg-base-200/40">
-            <input type="radio" name="aevin-faq" />
-            <div className="collapse-title py-3 text-sm font-semibold">
-              Batas waktu bayar QRIS
-            </div>
-            <div className="collapse-content text-xs leading-relaxed text-base-content/75">
-              <p>
-                Berlaku 10 menit. Jika sudah bayar tapi status belum berubah, klik &ldquo;Cek Status Sekarang&rdquo; atau &ldquo;Minta Cek Admin&rdquo;.
-              </p>
-            </div>
-          </div>
-          <div className="collapse collapse-arrow border border-base-300 bg-base-200/40">
-            <input type="radio" name="aevin-faq" />
-            <div className="collapse-title py-3 text-sm font-semibold">
-              Melihat produk yang sudah dibeli
-            </div>
-            <div className="collapse-content text-xs leading-relaxed text-base-content/75">
-              <p>
-                Buka menu Pesanan di bagian atas untuk melihat riwayat kode atau link produk Anda.
-              </p>
-            </div>
-          </div>
-          <div className="collapse collapse-arrow border border-base-300 bg-base-200/40">
-            <input type="radio" name="aevin-faq" />
-            <div className="collapse-title py-3 text-sm font-semibold">
-              Kontak bantuan
-            </div>
-            <div className="collapse-content text-xs leading-relaxed text-base-content/75">
-              <p>
-                Hubungi {config.supportEmail || 'admin toko'}
-                {config.supportWhatsapp ? ` atau WhatsApp ${config.supportWhatsapp}` : ''} dengan menyertakan nomor invoice.
-              </p>
-            </div>
-          </div>
         </div>
       </BottomSheetModal>
 

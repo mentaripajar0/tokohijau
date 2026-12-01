@@ -25,7 +25,7 @@ export interface StoreAdminSettings {
 const DEFAULTS = {
   storeName: 'Aevin',
   tagline: '',
-  supportEmail: 'mentari.pajar0@gmail.com',
+  supportEmail: '',
   supportWhatsapp: '',
   cloudinaryCloudName: '',
   cloudinaryUploadPreset: '',
@@ -123,7 +123,7 @@ export async function getPublicStoreConfig(env?: CloudflareEnv): Promise<StorePu
   return {
     storeName: map.get('store_name')?.value || DEFAULTS.storeName,
     tagline: map.get('tagline')?.value || DEFAULTS.tagline,
-    supportEmail: map.get('support_email')?.value || DEFAULTS.supportEmail,
+    supportEmail: '',
     supportWhatsapp: map.get('support_whatsapp')?.value || DEFAULTS.supportWhatsapp,
     qrisConfigured: validateStaticQris(qrisPayload).valid,
     googleAuthConfigured: isGoogleAuthConfigured(env),

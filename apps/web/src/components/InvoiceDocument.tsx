@@ -100,9 +100,6 @@ export default function InvoiceDocument({
           <BrandLogo size={34} variant={isPrint ? 'print' : 'theme'} className="mt-0.5" />
           <div>
             <div className="text-base font-bold tracking-tight">{config.storeName}</div>
-            {config.supportEmail && (
-              <div className={`text-xs ${mutedCls}`}>{config.supportEmail}</div>
-            )}
             {config.supportWhatsapp && (
               <div className={`text-xs ${mutedCls}`}>WA: {config.supportWhatsapp}</div>
             )}

@@ -227,11 +227,12 @@ export default function AdminSettings() {
               />
             </label>
             <label className="form-control">
-              <span className="label-text text-xs font-semibold">Email Bantuan</span>
+              <span className="label-text text-xs font-semibold">Email Internal (opsional, tidak tampil publik)</span>
               <input
                 type="email"
                 value={supportEmail}
                 onChange={(e) => setSupportEmail(e.target.value)}
+                placeholder="Kosongkan jika tidak perlu"
                 className="input input-sm mt-1 w-full"
               />
             </label>
