@@ -24,7 +24,7 @@ interface Props {
   activeNav?: 'dashboard' | 'produk' | 'pesanan' | 'tiket' | 'kupon' | 'webhook' | 'audit' | 'pengaturan';
 }
 
-const { title = 'Panel Admin — TokoHijau', activeNav = 'dashboard' } = Astro.props;
+const { title = 'Panel Admin — Aevin', activeNav = 'dashboard' } = Astro.props;
 const user = Astro.locals.user;
 
 const navItems = [
@@ -40,7 +40,7 @@ const navItems = [
 ---
 
 <!doctype html>
-<html lang="id" data-theme="tokohijau">
+<html lang="id" data-theme="aevin">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -50,14 +50,16 @@ const navItems = [
     <script is:inline>
       (() => {
         try {
-          const saved = localStorage.getItem('tokohijau-theme');
+          const saved = localStorage.getItem('aevin-theme') || localStorage.getItem('tokohijau-theme');
           const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
           const theme =
-            saved === 'tokohijau-dark' || saved === 'tokohijau'
-              ? saved
-              : prefersDark
-                ? 'tokohijau-dark'
-                : 'tokohijau';
+            saved === 'aevin-dark' || saved === 'tokohijau-dark'
+              ? 'aevin-dark'
+              : saved === 'aevin' || saved === 'tokohijau'
+                ? 'aevin'
+                : prefersDark
+                  ? 'aevin-dark'
+                  : 'aevin';
           document.documentElement.setAttribute('data-theme', theme);
         } catch {
           // ignore storage errors
@@ -120,7 +122,7 @@ const navItems = [
           <div class="flex h-15 items-center gap-2.5 border-b border-base-300 px-4">
             <BrandLogo size={28} />
             <div class="leading-tight">
-              <div class="text-sm font-bold tracking-tight">TokoHijau</div>
+              <div class="text-sm font-bold tracking-tight">Aevin</div>
               <div class="text-[11px] text-base-content/55">Panel Admin</div>
             </div>
           </div>

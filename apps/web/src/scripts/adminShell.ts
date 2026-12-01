@@ -9,7 +9,7 @@ const moon = document.getElementById('admin-icon-moon');
 const themeTip = document.getElementById('admin-theme-tip');
 
 const syncIcons = () => {
-  const isDark = document.documentElement.getAttribute('data-theme') === 'tokohijau-dark';
+  const isDark = document.documentElement.getAttribute('data-theme') === 'aevin-dark';
   sun?.classList.toggle('hidden', !isDark);
   moon?.classList.toggle('hidden', isDark);
   themeTip?.setAttribute('data-tip', isDark ? 'Tema Terang' : 'Tema Gelap');
@@ -18,11 +18,11 @@ const syncIcons = () => {
 syncIcons();
 
 document.getElementById('admin-theme-toggle')?.addEventListener('click', () => {
-  const isDark = document.documentElement.getAttribute('data-theme') === 'tokohijau-dark';
-  const next = isDark ? 'tokohijau' : 'tokohijau-dark';
+  const isDark = document.documentElement.getAttribute('data-theme') === 'aevin-dark';
+  const next = isDark ? 'aevin' : 'aevin-dark';
   document.documentElement.setAttribute('data-theme', next);
   try {
-    localStorage.setItem('tokohijau-theme', next);
+    localStorage.setItem('aevin-theme', next);
   } catch {
     // ignore storage errors
   }

@@ -1787,7 +1787,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       >
         <div className="space-y-2">
           <div className="collapse collapse-arrow border border-base-300 bg-base-200/40">
-            <input type="radio" name="tokohijau-faq" defaultChecked />
+            <input type="radio" name="aevin-faq" defaultChecked />
             <div className="collapse-title py-3 text-sm font-semibold">
               Cara membeli produk
             </div>
@@ -1798,7 +1798,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             </div>
           </div>
           <div className="collapse collapse-arrow border border-base-300 bg-base-200/40">
-            <input type="radio" name="tokohijau-faq" />
+            <input type="radio" name="aevin-faq" />
             <div className="collapse-title py-3 text-sm font-semibold">
               Batas waktu bayar QRIS
             </div>
@@ -1809,7 +1809,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             </div>
           </div>
           <div className="collapse collapse-arrow border border-base-300 bg-base-200/40">
-            <input type="radio" name="tokohijau-faq" />
+            <input type="radio" name="aevin-faq" />
             <div className="collapse-title py-3 text-sm font-semibold">
               Melihat produk yang sudah dibeli
             </div>
@@ -1820,7 +1820,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             </div>
           </div>
           <div className="collapse collapse-arrow border border-base-300 bg-base-200/40">
-            <input type="radio" name="tokohijau-faq" />
+            <input type="radio" name="aevin-faq" />
             <div className="collapse-title py-3 text-sm font-semibold">
               Kontak bantuan
             </div>

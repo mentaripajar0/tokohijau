@@ -42,11 +42,11 @@ function makeSampleStaticQris(): string {
   return `${body}${computeCrc16Ccitt(body)}`;
 }
 
-describe('TokoHijau API & Admin Security Boundary', () => {
+describe('Aevin API & Admin Security Boundary', () => {
   const app = createApiApp();
 
   it('returns 200 on GET /api/health', async () => {
-    const res = await app.fetch(new Request('https://tokohijau.test/api/health'), {
+    const res = await app.fetch(new Request('https://aevin.test/api/health'), {
       env: dummyEnv,
       user: null,
       isAdmin: false,
@@ -54,7 +54,7 @@ describe('TokoHijau API & Admin Security Boundary', () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { ok: boolean; service: string };
     expect(body.ok).toBe(true);
-    expect(body.service).toBe('tokohijau-api');
+    expect(body.service).toBe('aevin-api');
   });
 
   it('rejects unauthenticated access to /api/admin/* with 401', async () => {

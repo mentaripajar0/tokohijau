@@ -138,7 +138,7 @@ export async function sendTelegramTestMessage(
       chat_id: chatId,
       parse_mode: 'HTML',
       text:
-        '✅ <b>Tes Koneksi Bot TokoHijau Berhasil!</b>\n' +
+        '✅ <b>Tes Koneksi Bot Aevin Berhasil!</b>\n' +
         'Bot ini siap menerima alert <i>"Sudah Bayar? Minta Cek Admin"</i> dan konfirmasi 1-klik.',
     });
     if (resp.ok) sentCount += 1;
@@ -277,7 +277,7 @@ export async function replyTelegramIdInfo(
       (userId !== undefined
         ? `• <b>User ID Anda:</b> <code>${escapeTelegramHtml(String(userId))}</code>\n`
         : '') +
-      `\nMasukkan angka ini di <b>Panel Admin TokoHijau → Pengaturan → Bot Telegram</b>.`,
+      `\nMasukkan angka ini di <b>Panel Admin Aevin → Pengaturan → Bot Telegram</b>.`,
   });
 }
 

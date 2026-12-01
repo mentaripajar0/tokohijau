@@ -410,7 +410,7 @@ export default function AdminSettings() {
                 type="text"
                 value={cloudinaryUploadPreset}
                 onChange={(e) => setCloudinaryUploadPreset(e.target.value)}
-                placeholder="tokohijau_products"
+                placeholder="aevin_products"
                 className="input input-sm mt-1 w-full"
               />
             </label>

@@ -7,13 +7,13 @@ interface Props {
 }
 
 const {
-  title = 'TokoHijau',
-  description = 'Katalog produk digital TokoHijau.',
+  title = 'Aevin',
+  description = 'Katalog produk digital Aevin.',
 } = Astro.props;
 ---
 
 <!doctype html>
-<html lang="id" data-theme="tokohijau">
+<html lang="id" data-theme="aevin">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -23,14 +23,16 @@ const {
     <script is:inline>
       (() => {
         try {
-          const saved = localStorage.getItem('tokohijau-theme');
+          const saved = localStorage.getItem('aevin-theme') || localStorage.getItem('tokohijau-theme');
           const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
           const theme =
-            saved === 'tokohijau-dark' || saved === 'tokohijau'
-              ? saved
-              : prefersDark
-                ? 'tokohijau-dark'
-                : 'tokohijau';
+            saved === 'aevin-dark' || saved === 'tokohijau-dark'
+              ? 'aevin-dark'
+              : saved === 'aevin' || saved === 'tokohijau'
+                ? 'aevin'
+                : prefersDark
+                  ? 'aevin-dark'
+                  : 'aevin';
           document.documentElement.setAttribute('data-theme', theme);
         } catch {
           // ignore storage errors

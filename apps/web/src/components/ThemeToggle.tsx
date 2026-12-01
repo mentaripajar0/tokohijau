@@ -1,9 +1,9 @@
 import { IconMoon, IconSun } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 
-const STORAGE_KEY = 'tokohijau-theme';
-const LIGHT_THEME = 'tokohijau';
-const DARK_THEME = 'tokohijau-dark';
+const STORAGE_KEY = 'aevin-theme';
+const LIGHT_THEME = 'aevin';
+const DARK_THEME = 'aevin-dark';
 
 function detectInitialDark(): boolean {
   if (typeof document === 'undefined') return false;
@@ -23,10 +23,10 @@ export default function ThemeToggle({
     setIsDark(detectInitialDark());
 
     const onThemeSync = () => setIsDark(detectInitialDark());
-    window.addEventListener('tokohijau-theme-change', onThemeSync);
+    window.addEventListener('aevin-theme-change', onThemeSync);
     window.addEventListener('storage', onThemeSync);
     return () => {
-      window.removeEventListener('tokohijau-theme-change', onThemeSync);
+      window.removeEventListener('aevin-theme-change', onThemeSync);
       window.removeEventListener('storage', onThemeSync);
     };
   }, []);
@@ -41,7 +41,7 @@ export default function ThemeToggle({
       // ignore private mode storage errors
     }
     setIsDark(nextDark);
-    window.dispatchEvent(new CustomEvent('tokohijau-theme-change', { detail: nextTheme }));
+    window.dispatchEvent(new CustomEvent('aevin-theme-change', { detail: nextTheme }));
   };
 
   const tipLabel = isDark ? 'Tema Terang' : 'Tema Gelap';

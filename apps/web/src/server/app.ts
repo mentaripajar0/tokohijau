@@ -96,7 +96,7 @@ export function createApiApp() {
   app.get('/health', (c) => {
     return c.json({
       ok: true,
-      service: 'tokohijau-api',
+      service: 'aevin-api',
       timestamp: Math.floor(Date.now() / 1000),
     });
   });
@@ -1998,7 +1998,7 @@ export function createApiApp() {
     });
     const sig = await signHmacSha256Hex(`${now}.${testPayload}`, secret);
 
-    const internalReq = new Request(`${env.APP_URL || 'https://tokohijau.local'}/api/webhooks/payhook`, {
+    const internalReq = new Request(`${env.APP_URL || 'https://aevin.local'}/api/webhooks/payhook`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

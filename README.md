@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="apps/web/public/favicon.svg" alt="Logo TokoHijau" width="64" height="64" />
+  <img src="apps/web/public/favicon.svg" alt="Logo Aevin" width="64" height="64" />
 </p>
 
-<h1 align="center">TokoHijau</h1>
+<h1 align="center">Aevin</h1>
 
 <p align="center">
-  TokoHijau adalah aplikasi web toko produk digital untuk menjual kode lisensi, voucher, dan tautan unduhan dengan pembayaran QRIS. Seluruh alur mulai dari pencarian produk, pembayaran, pengiriman konten, hingga pengelolaan stok dijalankan dalam satu aplikasi.
+  Aevin adalah aplikasi web toko produk digital untuk menjual kode lisensi, voucher, dan tautan unduhan dengan pembayaran QRIS. Seluruh alur mulai dari pencarian produk, pembayaran, pengiriman konten, hingga pengelolaan stok dijalankan dalam satu aplikasi.
 </p>
 
 ## Fitur Utama

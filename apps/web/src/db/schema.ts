@@ -67,7 +67,7 @@ export const verification = sqliteTable(
 );
 
 // ==========================================
-// TokoHijau Domain Tables
+// Aevin Domain Tables
 // ==========================================
 export const products = sqliteTable(
   'products',

@@ -5,6 +5,7 @@ import BrandLogo from '../components/BrandLogo';
 import ThemeToggle from '../components/ThemeToggle';
 import StoreLayout from '../layouts/StoreLayout.astro';
 import { isGoogleAuthConfigured } from '../server/auth';
+import { getPublicStoreConfig } from '../server/settings';
 
 const user = Astro.locals.user;
 const isAdmin = Astro.locals.isAdmin;
@@ -19,9 +20,10 @@ if (user) {
 }
 
 const googleReady = isGoogleAuthConfigured(env);
+const config = await getPublicStoreConfig(env);
 ---
 
-<StoreLayout title="Masuk — TokoHijau">
+<StoreLayout title={`Masuk — ${config.storeName}`}>
   <div class="relative flex min-h-screen items-center justify-center px-4 py-12">
     <div class="absolute right-4 top-4">
       <ThemeToggle client:load tooltipPosition="left" />
@@ -32,7 +34,7 @@ const googleReady = isGoogleAuthConfigured(env);
         <div class="flex items-center gap-2.5">
           <BrandLogo size={32} />
           <div>
-            <h1 class="text-lg font-bold tracking-tight">Masuk ke TokoHijau</h1>
+            <h1 class="text-lg font-bold tracking-tight">Masuk ke {config.storeName}</h1>
           </div>
         </div>
 

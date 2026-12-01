@@ -3,12 +3,15 @@ export interface StoredCartItem {
   quantity: number;
 }
 
-const CART_STORAGE_KEY = 'tokohijau_cart_v1';
+const CART_STORAGE_KEY = 'aevin_cart_v1';
+const LEGACY_CART_STORAGE_KEY = 'tokohijau_cart_v1';
 
 export function readStoredCart(): StoredCartItem[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(CART_STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(CART_STORAGE_KEY) ??
+      window.localStorage.getItem(LEGACY_CART_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];

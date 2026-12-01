@@ -23,7 +23,7 @@ export interface StoreAdminSettings {
 }
 
 const DEFAULTS = {
-  storeName: 'TokoHijau',
+  storeName: 'Aevin',
   tagline: '',
   supportEmail: 'mentari.pajar0@gmail.com',
   supportWhatsapp: '',
