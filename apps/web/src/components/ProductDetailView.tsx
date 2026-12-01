@@ -168,7 +168,7 @@ export default function ProductDetailView({
   const handleBuyNow = () => {
     if (outOfStock) return;
     addStoredCartItem(product.id, qty, maxQty);
-    window.location.href = '/?checkout=1';
+    window.location.href = '/checkout';
   };
 
   const handleShareLink = async () => {

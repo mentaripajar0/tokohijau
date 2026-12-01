@@ -2,7 +2,6 @@ import {
   IconArrowRight,
   IconArrowsSort,
   IconBolt,
-  IconBrandTelegram,
   IconCheck,
   IconCopy,
   IconLogin2,
@@ -11,12 +10,10 @@ import {
   IconPlus,
   IconQrcode,
   IconReceipt,
-  IconRefresh,
   IconSearch,
   IconShieldLock,
   IconShoppingCart,
   IconShoppingCartPlus,
-  IconTag,
   IconTrash,
   IconX,
 } from '@tabler/icons-react';
@@ -83,13 +80,6 @@ function formatDate(unixSec: number): string {
   });
 }
 
-function formatCountdown(expiresAt: number, nowSec: number): string {
-  const diff = Math.max(0, expiresAt - nowSec);
-  const m = Math.floor(diff / 60);
-  const s = diff % 60;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-}
-
 export default function StorefrontApp({ initialUser, initialIsAdmin, initialConfig }: Props) {
   const [user, setUser] = useState<SessionUser | null>(initialUser);
   const [isAdmin] = useState<boolean>(initialIsAdmin);
@@ -109,20 +99,11 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
   const cartHydratedRef = useRef(false);
   const urlActionHandledRef = useRef(false);
 
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [checkoutStep, setCheckoutStep] = useState<'summary' | 'qris' | 'done'>('summary');
-  const [couponInput, setCouponInput] = useState('');
-  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountAmount: number } | null>(null);
-  const [couponError, setCouponError] = useState('');
-  const [checkoutError, setCheckoutError] = useState('');
-  const [submittingCheckout, setSubmittingCheckout] = useState(false);
-  const [activeOrder, setActiveOrder] = useState<BuyerOrder | null>(null);
-
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [orders, setOrders] = useState<BuyerOrder[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [activeOrderCount, setActiveOrderCount] = useState(0);
-  const [notifRefreshTick, setNotifRefreshTick] = useState(0);
+  const [notifRefreshTick] = useState(0);
 
   const [loginOpen, setLoginOpen] = useState(false);
   const [loginBusy, setLoginBusy] = useState(false);
@@ -131,13 +112,6 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
   const [logoutBusy, setLogoutBusy] = useState(false);
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
-  const [checkingStatus, setCheckingStatus] = useState(false);
-  const [notifyingAdmin, setNotifyingAdmin] = useState(false);
-  const [qrisStatusMsg, setQrisStatusMsg] = useState<{
-    type: 'info' | 'success' | 'error';
-    text: string;
-  } | null>(null);
   const [changedStockIds, setChangedStockIds] = useState<Set<string>>(() => new Set());
   const [cartAdjustedNotice, setCartAdjustedNotice] = useState('');
   const productsInFlightRef = useRef(false);
@@ -232,7 +206,6 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             return next;
           });
           if (adjusted) {
-            setAppliedCoupon(null);
             setCartAdjustedNotice('Stok sebagian produk di keranjang berubah dan jumlahnya disesuaikan.');
             window.setTimeout(() => {
               setCartAdjustedNotice('');
@@ -297,7 +270,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
     writeStoredCart(cart.map((c) => ({ productId: c.product.id, quantity: c.quantity })));
   }, [cart, cartHydrated]);
 
-  // Handle `/?checkout=1` or `/?cart=1` deep links from `/produk/[slug]` or post-login return
+  // Handle `/?checkout=1` or `/?cart=1` deep links
   useEffect(() => {
     if (!cartHydrated || urlActionHandledRef.current || typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
@@ -306,55 +279,15 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
     if (!wantsCheckout && !wantsCart) return;
 
     urlActionHandledRef.current = true;
+    if (wantsCheckout) {
+      window.location.href = '/checkout';
+      return;
+    }
     window.history.replaceState({}, '', '/');
-
-    if (wantsCheckout && cart.length > 0) {
-      if (!user) {
-        setLoginOpen(true);
-      } else {
-        setCheckoutStep('summary');
-        setCheckoutError('');
-        setQrisStatusMsg(null);
-        setActiveOrder(null);
-        setCheckoutOpen(true);
-      }
-    } else if (wantsCart) {
+    if (wantsCart) {
       setCartOpen(true);
     }
-  }, [cartHydrated, cart.length, user]);
-
-  // Countdown tick while QRIS modal is active
-  useEffect(() => {
-    if (!checkoutOpen || checkoutStep !== 'qris') return;
-    const timer = setInterval(() => {
-      setNowSec(Math.floor(Date.now() / 1000));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [checkoutOpen, checkoutStep]);
-
-  // Live 5-second polling for active pending QRIS order
-  useEffect(() => {
-    if (!checkoutOpen || checkoutStep !== 'qris' || !activeOrder) return;
-    const poll = setInterval(async () => {
-      try {
-        const res = await fetch(`/api/orders/${activeOrder.id}`, { credentials: 'same-origin' });
-        const data = (await res.json()) as { ok?: boolean; order?: BuyerOrder };
-        if (data.ok && data.order) {
-          setActiveOrder(data.order);
-          if (data.order.status === 'paid') {
-            setCheckoutStep('done');
-            void fetchProducts(true);
-            void fetchOrders();
-          } else if (data.order.status === 'expired' || data.order.status === 'cancelled') {
-            void fetchProducts(true);
-          }
-        }
-      } catch {
-        // ignore transient poll errors
-      }
-    }, 5000);
-    return () => clearInterval(poll);
-  }, [checkoutOpen, checkoutStep, activeOrder, fetchProducts, fetchOrders]);
+  }, [cartHydrated]);
 
   const categoryOptions = useMemo(() => {
     const counts = new Map<string, number>();
@@ -404,35 +337,27 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
 
   const cartCount = cart.reduce((acc, item) => acc + item.quantity, 0);
   const subtotal = cart.reduce((acc, item) => acc + item.product.price * item.quantity, 0);
-  const discountAmount = appliedCoupon?.discountAmount ?? 0;
-  const estimatedTotal = Math.max(0, subtotal - discountAmount);
 
   const openCheckoutFlow = () => {
-    if (!user) {
-      setLoginOpen(true);
-      return;
-    }
-    setCheckoutStep('summary');
-    setCheckoutError('');
-    setQrisStatusMsg(null);
-    setActiveOrder(null);
-    setCheckoutOpen(true);
+    window.location.href = '/checkout';
   };
 
   const addToCart = (product: PublicProduct, openCheckoutImmediately = false) => {
     if (product.deliveryType === 'unique_stock' && product.availableStock <= 0) return;
 
-    setCart((prev) => {
-      const idx = prev.findIndex((c) => c.product.id === product.id);
+    const nextCart = (() => {
+      const idx = cart.findIndex((c) => c.product.id === product.id);
       if (idx >= 0) {
         const maxQty =
           product.deliveryType === 'reusable_link' ? 1 : Math.min(20, product.availableStock);
-        const nextQty = Math.min(maxQty, prev[idx].quantity + 1);
-        return prev.map((c, i) => (i === idx ? { ...c, quantity: nextQty } : c));
+        const nextQty = Math.min(maxQty, cart[idx].quantity + 1);
+        return cart.map((c, i) => (i === idx ? { ...c, quantity: nextQty } : c));
       }
-      return [...prev, { product, quantity: 1 }];
-    });
-    setAppliedCoupon(null);
+      return [...cart, { product, quantity: 1 }];
+    })();
+
+    setCart(nextCart);
+    writeStoredCart(nextCart.map((c) => ({ productId: c.product.id, quantity: c.quantity })));
 
     if (openCheckoutImmediately) {
       openCheckoutFlow();
@@ -457,14 +382,13 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
         })
         .filter((x): x is CartEntry => x !== null),
     );
-    setAppliedCoupon(null);
   };
 
   const handleGoogleSignIn = async () => {
     setLoginBusy(true);
     setLoginError('');
     try {
-      const callbackURL = cart.length > 0 ? '/?checkout=1' : '/';
+      const callbackURL = cart.length > 0 ? '/checkout' : '/';
       const res = await fetch('/api/auth/sign-in/social', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -496,164 +420,6 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       window.location.reload();
     } catch {
       setLogoutBusy(false);
-    }
-  };
-
-  const handleApplyCoupon = async () => {
-    if (!couponInput.trim() || subtotal <= 0) return;
-    setCouponError('');
-    try {
-      const res = await fetch('/api/coupons/validate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({ code: couponInput.trim(), subtotal }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        code?: string;
-        discountAmount?: number;
-        error?: { message?: string };
-      };
-      if (!res.ok || !data.ok || !data.code) {
-        setAppliedCoupon(null);
-        setCouponError(data.error?.message ?? 'Kupon tidak valid.');
-        return;
-      }
-      setAppliedCoupon({ code: data.code, discountAmount: data.discountAmount ?? 0 });
-    } catch {
-      setCouponError('Gagal memeriksa kupon.');
-    }
-  };
-
-  const handleCreateCheckout = async () => {
-    if (!user) {
-      setCheckoutOpen(false);
-      setLoginOpen(true);
-      return;
-    }
-    if (cart.length === 0) return;
-    setSubmittingCheckout(true);
-    setCheckoutError('');
-    try {
-      const res = await fetch('/api/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({
-          items: cart.map((c) => ({ productId: c.product.id, quantity: c.quantity })),
-          couponCode: appliedCoupon?.code ?? null,
-        }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        order?: BuyerOrder;
-        error?: { message?: string };
-      };
-      if (!res.ok || !data.ok || !data.order) {
-        throw new Error(data.error?.message ?? 'Gagal membuat transaksi QRIS.');
-      }
-      setActiveOrder({ ...data.order, items: [], deliveries: [] });
-      setCart([]);
-      writeStoredCart([]);
-      setAppliedCoupon(null);
-      setCouponInput('');
-      setQrisStatusMsg(null);
-      setCheckoutStep('qris');
-      setActiveOrderCount((c) => c + 1);
-      setNotifRefreshTick((n) => n + 1);
-      void fetchProducts(true);
-    } catch (err) {
-      setCheckoutError(err instanceof Error ? err.message : 'Gagal membuat pesanan.');
-    } finally {
-      setSubmittingCheckout(false);
-    }
-  };
-
-  const handleCancelOrder = async (orderId: string) => {
-    await fetch(`/api/orders/${orderId}/cancel`, {
-      method: 'POST',
-      credentials: 'same-origin',
-    });
-    setCheckoutOpen(false);
-    setActiveOrder(null);
-    setQrisStatusMsg(null);
-    setNotifRefreshTick((n) => n + 1);
-    void fetchProducts(true);
-    void fetchOrders();
-  };
-
-  const handleManualStatusCheck = async () => {
-    if (!activeOrder) return;
-    setCheckingStatus(true);
-    setQrisStatusMsg(null);
-    try {
-      const res = await fetch(`/api/orders/${activeOrder.id}`, { credentials: 'same-origin' });
-      const data = (await res.json()) as { ok?: boolean; order?: BuyerOrder };
-      if (data.ok && data.order) {
-        setActiveOrder(data.order);
-        if (data.order.status === 'paid') {
-          setCheckoutStep('done');
-          void fetchProducts(true);
-          void fetchOrders();
-          return;
-        }
-        if (data.order.status === 'expired' || data.order.status === 'cancelled') {
-          setQrisStatusMsg({
-            type: 'error',
-            text: 'Pesanan sudah kedaluwarsa atau dibatalkan.',
-          });
-          void fetchProducts(true);
-          return;
-        }
-      }
-      setQrisStatusMsg({
-        type: 'info',
-        text: 'Pembayaran belum terdeteksi. Sistem terus memeriksa otomatis setiap 5 detik.',
-      });
-    } catch {
-      setQrisStatusMsg({ type: 'error', text: 'Gagal memeriksa status. Coba lagi sebentar.' });
-    } finally {
-      setCheckingStatus(false);
-    }
-  };
-
-  const handleNotifyAdminPaid = async () => {
-    if (!activeOrder) return;
-    setNotifyingAdmin(true);
-    setQrisStatusMsg(null);
-    try {
-      const res = await fetch(`/api/orders/${activeOrder.id}/notify-paid`, {
-        method: 'POST',
-        credentials: 'same-origin',
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        alreadyPaid?: boolean;
-        message?: string;
-        error?: { message?: string };
-      };
-      if (!res.ok || !data.ok) {
-        setQrisStatusMsg({
-          type: 'error',
-          text: data.error?.message ?? 'Gagal mengirim permintaan cek ke admin.',
-        });
-        return;
-      }
-      if (data.alreadyPaid) {
-        await handleManualStatusCheck();
-        return;
-      }
-      setQrisStatusMsg({
-        type: 'success',
-        text:
-          data.message ??
-          'Notifikasi terkirim ke Telegram admin. Layar ini akan otomatis lunas begitu dikonfirmasi.',
-      });
-    } catch {
-      setQrisStatusMsg({ type: 'error', text: 'Gagal menghubungi server.' });
-    } finally {
-      setNotifyingAdmin(false);
     }
   };
 
@@ -1172,7 +938,7 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
       </main>
 
       {/* Floating Bottom Cart Bar (Effortless 1-Tap Checkout on Mobile & Desktop) */}
-      {cartCount > 0 && !checkoutOpen && !cartOpen && (
+      {cartCount > 0 && !cartOpen && (
         <div className="pointer-events-none fixed inset-x-0 bottom-4 z-30 px-4">
           <div className="th-float-bar pointer-events-auto mx-auto flex max-w-lg items-center justify-between gap-3 rounded-2xl border border-base-300 bg-base-100/95 px-4 py-3 shadow-lg backdrop-blur-md">
             <button
@@ -1190,10 +956,10 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
             <button
               type="button"
               onClick={openCheckoutFlow}
-              className="btn btn-primary btn-sm gap-1.5 px-4"
+              className="btn btn-primary h-10 gap-1.5 px-5 text-sm font-semibold"
             >
               <span>Checkout</span>
-              <IconArrowRight size={16} stroke={1.75} aria-hidden="true" />
+              <IconArrowRight size={17} stroke={1.85} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -1233,10 +999,10 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                   setCartOpen(false);
                   openCheckoutFlow();
                 }}
-                className="btn btn-primary w-full gap-1.5"
+                className="btn btn-primary h-12 w-full gap-2 text-base font-semibold"
               >
                 <span>Lanjut Checkout</span>
-                <IconArrowRight size={17} stroke={1.75} aria-hidden="true" />
+                <IconArrowRight size={18} stroke={1.85} aria-hidden="true" />
               </button>
             </div>
           ) : undefined
@@ -1293,284 +1059,6 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                 </div>
               </div>
             ))}
-          </div>
-        )}
-      </BottomSheetModal>
-
-      {/* 3-Step Checkout & QRIS Modal */}
-      <BottomSheetModal
-        open={checkoutOpen}
-        onClose={() => setCheckoutOpen(false)}
-        title="Checkout & QRIS"
-        icon={
-          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/12 text-primary">
-            <IconQrcode size={19} stroke={1.75} aria-hidden="true" />
-          </span>
-        }
-        size="lg"
-        closeLabel="Tutup checkout"
-        footer={
-          checkoutStep === 'summary' ? (
-            <button
-              type="button"
-              disabled={submittingCheckout || cart.length === 0 || !config.qrisConfigured}
-              onClick={handleCreateCheckout}
-              className="btn btn-primary w-full gap-1.5"
-            >
-              <IconQrcode size={17} stroke={1.75} aria-hidden="true" />
-              <span>{submittingCheckout ? 'Membuat QRIS...' : 'Buat QRIS Pembayaran'}</span>
-            </button>
-          ) : checkoutStep === 'qris' && activeOrder && activeOrder.status !== 'expired' ? (
-            <div className="space-y-2 text-center">
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <button
-                  type="button"
-                  disabled={checkingStatus}
-                  onClick={handleManualStatusCheck}
-                  className="btn btn-primary btn-sm flex-1 gap-1.5"
-                >
-                  <IconRefresh size={15} stroke={1.75} className={checkingStatus ? 'animate-spin' : ''} aria-hidden="true" />
-                  <span>{checkingStatus ? 'Memeriksa...' : 'Cek Status Sekarang'}</span>
-                </button>
-
-                {(() => {
-                  const waitSec = Math.max(0, 30 - (nowSec - activeOrder.createdAt));
-                  return (
-                    <button
-                      type="button"
-                      disabled={notifyingAdmin || waitSec > 0}
-                      onClick={handleNotifyAdminPaid}
-                      className="btn btn-outline btn-sm flex-1 gap-1.5 border-base-300"
-                    >
-                      <IconBrandTelegram size={15} stroke={1.75} aria-hidden="true" />
-                      <span>
-                        {notifyingAdmin
-                          ? 'Mengirim...'
-                          : waitSec > 0
-                            ? `Minta Cek Admin (${waitSec}d)`
-                            : 'Sudah Bayar? Minta Cek Admin'}
-                      </span>
-                    </button>
-                  );
-                })()}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => handleCancelOrder(activeOrder.id)}
-                className="btn btn-ghost btn-xs gap-1 text-error"
-              >
-                <IconX size={14} stroke={1.75} aria-hidden="true" />
-                <span>Batalkan Pesanan</span>
-              </button>
-            </div>
-          ) : checkoutStep === 'done' && activeOrder ? (
-            <div className="flex items-center gap-2">
-              <a
-                href="/pesanan"
-                className="btn btn-outline flex-1 gap-1.5 border-base-300"
-              >
-                <IconReceipt size={17} stroke={1.75} aria-hidden="true" />
-                <span>Riwayat &amp; Invoice</span>
-              </a>
-              <button
-                type="button"
-                onClick={() => setCheckoutOpen(false)}
-                className="btn btn-primary flex-1 gap-1.5"
-              >
-                <IconCheck size={17} stroke={1.75} aria-hidden="true" />
-                <span>Selesai</span>
-              </button>
-            </div>
-          ) : undefined
-        }
-      >
-        <ul className="steps steps-horizontal mb-4 w-full text-xs">
-          <li className="step step-primary font-medium">Ringkasan</li>
-          <li className={`step ${checkoutStep !== 'summary' ? 'step-primary font-medium' : ''}`}>
-            QRIS
-          </li>
-          <li className={`step ${checkoutStep === 'done' ? 'step-primary font-medium' : ''}`}>
-            Selesai
-          </li>
-        </ul>
-
-        {checkoutStep === 'summary' && (
-          <div key="step-summary" className="th-step-in space-y-4">
-            {!config.qrisConfigured && (
-              <div className="alert alert-warning text-xs">
-                <span>Pembayaran QRIS belum diatur oleh admin.</span>
-              </div>
-            )}
-
-            <div className="rounded-box bg-base-200 p-3.5">
-              <ul className="divide-y divide-base-300 text-sm">
-                {cart.map((c) => (
-                  <li key={c.product.id} className="flex justify-between py-2 first:pt-0 last:pb-0">
-                    <span>
-                      {c.product.name} <span className="text-xs opacity-60">×{c.quantity}</span>
-                    </span>
-                    <span className="font-semibold tabular-nums">
-                      {formatRp(c.product.price * c.quantity)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div>
-              <div className="join w-full">
-                <input
-                  type="text"
-                  placeholder="Kode kupon (opsional)"
-                  className="input input-sm join-item w-full"
-                  value={couponInput}
-                  onChange={(e) => setCouponInput(e.target.value)}
-                />
-                <span className="tooltip tooltip-left th-tip-mobile-only join-item" data-tip="Pakai kupon">
-                  <button
-                    type="button"
-                    onClick={handleApplyCoupon}
-                    aria-label="Pakai kupon"
-                    className="btn btn-neutral btn-sm rounded-l-none gap-1.5"
-                  >
-                    <IconTag size={15} stroke={1.75} aria-hidden="true" />
-                    <span className="hidden sm:inline">Pakai</span>
-                  </button>
-                </span>
-              </div>
-              {couponError && <p className="mt-1.5 text-xs text-error">{couponError}</p>}
-              {appliedCoupon && (
-                <p className="mt-1.5 text-xs text-success">
-                  Kupon <strong>{appliedCoupon.code}</strong> aktif (-{formatRp(appliedCoupon.discountAmount)})
-                </p>
-              )}
-            </div>
-
-            <div className="rounded-box border border-base-300 p-3.5 text-sm">
-              <div className="flex justify-between text-base-content/70">
-                <span>Subtotal</span>
-                <span className="tabular-nums">{formatRp(subtotal)}</span>
-              </div>
-              {discountAmount > 0 && (
-                <div className="mt-1 flex justify-between text-success">
-                  <span>Diskon Kupon</span>
-                  <span className="tabular-nums">-{formatRp(discountAmount)}</span>
-                </div>
-              )}
-              <div className="mt-1 flex justify-between text-xs text-base-content/60">
-                <span>Kode Unik QRIS</span>
-                <span>+Rp 1..999</span>
-              </div>
-              <div className="divider my-2" />
-              <div className="flex justify-between text-base font-bold">
-                <span>Estimasi Bayar</span>
-                <span className="text-primary tabular-nums">{formatRp(estimatedTotal)}</span>
-              </div>
-            </div>
-
-            {checkoutError && <div className="alert alert-error text-xs">{checkoutError}</div>}
-          </div>
-        )}
-
-        {checkoutStep === 'qris' && activeOrder && (
-          <div key="step-qris" className="th-step-in space-y-4 text-center">
-            <div className="flex items-center justify-between rounded-box bg-base-200 px-3.5 py-2 text-xs">
-              <span className="font-mono font-semibold">{activeOrder.invoiceCode}</span>
-              <span className="badge badge-warning badge-sm font-mono tabular-nums">
-                Sisa {formatCountdown(activeOrder.expiresAt, nowSec)}
-              </span>
-            </div>
-
-            {activeOrder.status === 'expired' ? (
-              <div className="alert alert-error text-xs">
-                <span>Waktu pembayaran habis. Silakan buat pesanan baru.</span>
-              </div>
-            ) : (
-              <>
-                <div className="mx-auto w-56 rounded-2xl border border-base-300 bg-white p-3.5 shadow-xs">
-                  {activeOrder.qrisSvg ? (
-                    <img
-                      src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(activeOrder.qrisSvg)}`}
-                      alt={`QRIS Pembayaran ${activeOrder.invoiceCode}`}
-                      className="h-auto w-full"
-                    />
-                  ) : (
-                    <div className="py-16 text-xs text-slate-500">Memuat QRIS...</div>
-                  )}
-                </div>
-
-                <div className="rounded-box border border-primary/30 bg-primary/8 p-3.5">
-                  <div className="text-xs text-base-content/70">
-                    Total Bayar (kode unik +{activeOrder.uniqueCode})
-                  </div>
-                  <div className="mt-0.5 text-2xl font-extrabold text-primary tabular-nums">
-                    {formatRp(activeOrder.totalAmount)}
-                  </div>
-                  <p className="mt-1 text-[11px] text-base-content/65">
-                    Scan dengan e-wallet atau mobile banking.
-                  </p>
-                </div>
-
-                <div className="flex items-center justify-center gap-2 text-xs text-base-content/60">
-                  <span className="loading loading-spinner loading-xs text-primary" />
-                  Menunggu pembayaran...
-                </div>
-
-                {qrisStatusMsg && (
-                  <div
-                    className={`th-fade-up alert py-2.5 text-left text-xs ${
-                      qrisStatusMsg.type === 'success'
-                        ? 'alert-success'
-                        : qrisStatusMsg.type === 'error'
-                          ? 'alert-error'
-                          : 'alert-info'
-                    }`}
-                  >
-                    <span>{qrisStatusMsg.text}</span>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        )}
-
-        {checkoutStep === 'done' && activeOrder && (
-          <div key="step-done" className="th-step-in space-y-4">
-            <div className="th-pop alert alert-success text-sm">
-              <span>Pembayaran diterima.</span>
-            </div>
-            <div className="space-y-2">
-              {activeOrder.deliveries.map((del) => (
-                <div
-                  key={del.id}
-                  className="rounded-box border border-base-300 bg-base-200 p-3.5"
-                >
-                  <div className="text-xs font-semibold">{del.productName}</div>
-                  <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg bg-base-100 px-3 py-2">
-                    <code className="truncate text-xs">{del.content}</code>
-                    <span
-                      className="tooltip tooltip-left th-tip-mobile-only shrink-0"
-                      data-tip={copiedId === del.id ? 'Tersalin!' : 'Salin'}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => copyText(del.id, del.content)}
-                        aria-label={copiedId === del.id ? 'Tersalin' : 'Salin kode produk'}
-                        className="btn btn-primary btn-xs btn-square sm:w-auto sm:gap-1 sm:px-2.5"
-                      >
-                        {copiedId === del.id ? (
-                          <IconCheck size={14} stroke={1.75} aria-hidden="true" />
-                        ) : (
-                          <IconCopy size={14} stroke={1.75} aria-hidden="true" />
-                        )}
-                        <span className="hidden sm:inline">{copiedId === del.id ? 'Tersalin' : 'Salin'}</span>
-                      </button>
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
           </div>
         )}
       </BottomSheetModal>
@@ -1646,20 +1134,13 @@ export default function StorefrontApp({ initialUser, initialIsAdmin, initialConf
                 </div>
 
                 {ord.status === 'pending' && ord.qrisSvg && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOrdersOpen(false);
-                      setActiveOrder(ord);
-                      setQrisStatusMsg(null);
-                      setCheckoutStep('qris');
-                      setCheckoutOpen(true);
-                    }}
-                    className="btn btn-primary btn-xs mt-2.5 gap-1.5"
+                  <a
+                    href={`/bayar/${encodeURIComponent(ord.id)}`}
+                    className="btn btn-primary btn-sm mt-3 h-9 gap-1.5 px-4 text-xs font-semibold"
                   >
-                    <IconQrcode size={14} stroke={1.75} aria-hidden="true" />
+                    <IconQrcode size={15} stroke={1.85} aria-hidden="true" />
                     <span>Lanjutkan Bayar QRIS</span>
-                  </button>
+                  </a>
                 )}
 
                 {ord.status === 'paid' && ord.deliveries.length > 0 && (

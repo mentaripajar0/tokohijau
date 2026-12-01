@@ -1,0 +1,44 @@
+---
+import { env } from 'cloudflare:workers';
+import PaymentQrisPage, { type PaymentOrderData } from '../../components/PaymentQrisPage';
+import StoreLayout from '../../layouts/StoreLayout.astro';
+import { getUserOrdersWithDeliveries } from '../../server/orders';
+import { getPublicStoreConfig } from '../../server/settings';
+
+const orderId = (Astro.params.id ?? '').trim();
+const user = Astro.locals.user;
+
+if (!user) {
+  const nextPath = orderId ? `/bayar/${encodeURIComponent(orderId)}` : '/pesanan';
+  return Astro.redirect(`/login?next=${encodeURIComponent(nextPath)}`);
+}
+
+const config = await getPublicStoreConfig(env);
+
+let initialOrder: PaymentOrderData | null = null;
+if (env?.DB && orderId) {
+  const list = (await getUserOrdersWithDeliveries(env, user.id)) as PaymentOrderData[];
+  initialOrder = list.find((o) => o.id === orderId) ?? null;
+}
+
+if (!initialOrder) {
+  Astro.response.status = 404;
+}
+---
+
+<StoreLayout
+  title={
+    initialOrder
+      ? `Pembayaran ${initialOrder.invoiceCode} — ${config.storeName}`
+      : `Pesanan Tidak Ditemukan — ${config.storeName}`
+  }
+  description={`Pembayaran QRIS untuk pesanan di ${config.storeName}.`}
+>
+  <PaymentQrisPage
+    client:load
+    initialUser={user}
+    initialIsAdmin={Astro.locals.isAdmin}
+    initialConfig={config}
+    initialOrder={initialOrder}
+  />
+</StoreLayout>

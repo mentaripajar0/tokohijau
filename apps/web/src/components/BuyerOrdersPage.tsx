@@ -1,6 +1,5 @@
 import {
   IconArrowLeft,
-  IconBrandTelegram,
   IconCheck,
   IconClock,
   IconCopy,
@@ -134,16 +133,7 @@ export default function BuyerOrdersPage({
   const [invoiceOrder, setInvoiceOrder] = useState<BuyerOrderRecord | null>(null);
   const [portalReady, setPortalReady] = useState(false);
 
-  // Active QRIS payment modal state
-  const [qrisOrder, setQrisOrder] = useState<BuyerOrderRecord | null>(null);
-  const [qrisModalOpen, setQrisModalOpen] = useState(false);
-  const [checkingStatus, setCheckingStatus] = useState(false);
-  const [notifyingAdmin, setNotifyingAdmin] = useState(false);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
-  const [qrisStatusMsg, setQrisStatusMsg] = useState<{
-    type: 'info' | 'success' | 'error';
-    text: string;
-  } | null>(null);
 
   // Support chat integration triggers
   const [chatPrefill, setChatPrefill] = useState<{
@@ -200,35 +190,14 @@ export default function BuyerOrdersPage({
     [tickets],
   );
 
-  // Live 1-second tick whenever any pending order exists or QRIS modal is open
+  // Live 1-second tick whenever any pending order exists
   useEffect(() => {
-    if (pendingOrders.length === 0 && !qrisModalOpen) return;
+    if (pendingOrders.length === 0) return;
     const timer = window.setInterval(() => {
       setNowSec(Math.floor(Date.now() / 1000));
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [pendingOrders.length, qrisModalOpen]);
-
-  // Live 5-second polling while QRIS modal is open on a pending order
-  useEffect(() => {
-    if (!qrisModalOpen || !qrisOrder || qrisOrder.status !== 'pending') return;
-    const orderId = qrisOrder.id;
-    const poll = window.setInterval(async () => {
-      try {
-        const res = await fetch(`/api/orders/${orderId}`, { credentials: 'same-origin' });
-        const data = (await res.json()) as { ok?: boolean; order?: BuyerOrderRecord };
-        if (data.ok && data.order) {
-          setQrisOrder(data.order);
-          if (data.order.status !== 'pending') {
-            void fetchAll();
-          }
-        }
-      } catch {
-        // ignore transient poll error
-      }
-    }, 5000);
-    return () => window.clearInterval(poll);
-  }, [qrisModalOpen, qrisOrder?.id, qrisOrder?.status, fetchAll]);
+  }, [pendingOrders.length]);
 
   const stats = useMemo(() => {
     let paidCount = 0;
@@ -304,12 +273,6 @@ export default function BuyerOrdersPage({
     });
   };
 
-  const openQrisPayment = (ord: BuyerOrderRecord) => {
-    setQrisOrder(ord);
-    setQrisStatusMsg(null);
-    setQrisModalOpen(true);
-  };
-
   const handleCancelOrder = async (orderId: string) => {
     if (!window.confirm('Batalkan pesanan menunggu pembayaran ini?')) return;
     setCancellingId(orderId);
@@ -318,84 +281,10 @@ export default function BuyerOrdersPage({
         method: 'POST',
         credentials: 'same-origin',
       });
-      if (qrisOrder?.id === orderId) {
-        setQrisModalOpen(false);
-        setQrisOrder(null);
-      }
       await fetchAll();
       setNotifRefreshTick((n) => n + 1);
     } finally {
       setCancellingId(null);
-    }
-  };
-
-  const handleManualStatusCheck = async () => {
-    if (!qrisOrder) return;
-    setCheckingStatus(true);
-    setQrisStatusMsg(null);
-    try {
-      const res = await fetch(`/api/orders/${qrisOrder.id}`, { credentials: 'same-origin' });
-      const data = (await res.json()) as { ok?: boolean; order?: BuyerOrderRecord };
-      if (data.ok && data.order) {
-        setQrisOrder(data.order);
-        if (data.order.status === 'paid') {
-          void fetchAll();
-          return;
-        }
-        if (data.order.status === 'expired' || data.order.status === 'cancelled') {
-          setQrisStatusMsg({
-            type: 'error',
-            text: 'Pesanan sudah kedaluwarsa atau dibatalkan.',
-          });
-          void fetchAll();
-          return;
-        }
-      }
-      setQrisStatusMsg({
-        type: 'info',
-        text: 'Pembayaran belum terdeteksi. Pemeriksaan otomatis berjalan tiap 5 detik.',
-      });
-    } catch {
-      setQrisStatusMsg({ type: 'error', text: 'Gagal memeriksa status. Coba sebentar lagi.' });
-    } finally {
-      setCheckingStatus(false);
-    }
-  };
-
-  const handleNotifyAdminPaid = async () => {
-    if (!qrisOrder) return;
-    setNotifyingAdmin(true);
-    setQrisStatusMsg(null);
-    try {
-      const res = await fetch(`/api/orders/${qrisOrder.id}/notify-paid`, {
-        method: 'POST',
-        credentials: 'same-origin',
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        alreadyPaid?: boolean;
-        message?: string;
-        error?: { message?: string };
-      };
-      if (!res.ok || !data.ok) {
-        setQrisStatusMsg({
-          type: 'error',
-          text: data.error?.message ?? 'Gagal mengirim permintaan cek ke admin.',
-        });
-        return;
-      }
-      if (data.alreadyPaid) {
-        await handleManualStatusCheck();
-        return;
-      }
-      setQrisStatusMsg({
-        type: 'success',
-        text: data.message ?? 'Notifikasi terkirim ke admin. Mohon tunggu konfirmasi.',
-      });
-    } catch {
-      setQrisStatusMsg({ type: 'error', text: 'Gagal menghubungi server.' });
-    } finally {
-      setNotifyingAdmin(false);
     }
   };
 
@@ -688,14 +577,13 @@ export default function BuyerOrdersPage({
                             </span>
                             <div className="flex flex-wrap items-center gap-1.5">
                               {!isExpiredNow && ord.qrisSvg && (
-                                <button
-                                  type="button"
-                                  onClick={() => openQrisPayment(ord)}
-                                  className="btn btn-primary btn-xs gap-1"
+                                <a
+                                  href={`/bayar/${encodeURIComponent(ord.id)}`}
+                                  className="btn btn-primary btn-sm h-8 gap-1.5 px-3 text-xs font-semibold"
                                 >
-                                  <IconQrcode size={14} stroke={1.75} aria-hidden="true" />
+                                  <IconQrcode size={14} stroke={1.85} aria-hidden="true" />
                                   <span>Bayar QRIS</span>
-                                </button>
+                                </a>
                               )}
                               <button
                                 type="button"
@@ -1008,14 +896,13 @@ export default function BuyerOrdersPage({
                       </button>
 
                       {ord.status === 'pending' && ord.qrisSvg && ord.expiresAt > nowSec && (
-                        <button
-                          type="button"
-                          onClick={() => openQrisPayment(ord)}
-                          className="btn btn-primary btn-xs h-8 gap-1.5 px-3"
+                        <a
+                          href={`/bayar/${encodeURIComponent(ord.id)}`}
+                          className="btn btn-primary btn-sm h-9 gap-1.5 px-3.5 text-xs font-semibold"
                         >
-                          <IconQrcode size={14} stroke={1.75} aria-hidden="true" />
+                          <IconQrcode size={15} stroke={1.85} aria-hidden="true" />
                           <span>Bayar QRIS</span>
-                        </button>
+                        </a>
                       )}
 
                       {ord.status === 'pending' && (
@@ -1114,180 +1001,6 @@ export default function BuyerOrdersPage({
           </div>,
           document.body,
         )}
-
-      {/* QRIS Payment Continuation Modal */}
-      <BottomSheetModal
-        open={qrisModalOpen && Boolean(qrisOrder)}
-        onClose={() => setQrisModalOpen(false)}
-        title={qrisOrder?.status === 'paid' ? 'Pembayaran Diterima' : 'Pembayaran QRIS'}
-        subtitle={qrisOrder?.invoiceCode}
-        icon={
-          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/12 text-primary">
-            <IconQrcode size={19} stroke={1.75} aria-hidden="true" />
-          </span>
-        }
-        size="md"
-        closeLabel="Tutup pembayaran QRIS"
-        footer={
-          qrisOrder?.status === 'pending' ? (
-            <div className="space-y-2">
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={checkingStatus}
-                  onClick={() => void handleManualStatusCheck()}
-                  className="btn btn-outline btn-sm gap-1.5 border-base-300"
-                >
-                  {checkingStatus ? (
-                    <span className="loading loading-spinner loading-xs" />
-                  ) : (
-                    <IconRefresh size={15} stroke={1.75} aria-hidden="true" />
-                  )}
-                  <span>Cek Status</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={notifyingAdmin}
-                  onClick={() => void handleNotifyAdminPaid()}
-                  className="btn btn-primary btn-sm gap-1.5"
-                >
-                  {notifyingAdmin ? (
-                    <span className="loading loading-spinner loading-xs" />
-                  ) : (
-                    <IconBrandTelegram size={15} stroke={1.75} aria-hidden="true" />
-                  )}
-                  <span>Minta Cek Admin</span>
-                </button>
-              </div>
-              <button
-                type="button"
-                disabled={cancellingId === qrisOrder.id}
-                onClick={() => void handleCancelOrder(qrisOrder.id)}
-                className="btn btn-ghost btn-xs w-full text-error"
-              >
-                Batalkan Pesanan
-              </button>
-            </div>
-          ) : qrisOrder?.status === 'paid' ? (
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setQrisModalOpen(false)}
-                className="btn btn-ghost btn-sm border border-base-300"
-              >
-                Tutup
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const paidOrd = qrisOrder;
-                  setQrisModalOpen(false);
-                  setInvoiceOrder(paidOrd);
-                }}
-                className="btn btn-primary btn-sm gap-1.5"
-              >
-                <IconFileInvoice size={15} stroke={1.75} aria-hidden="true" />
-                <span>Lihat Invoice</span>
-              </button>
-            </div>
-          ) : undefined
-        }
-      >
-        {qrisOrder && qrisOrder.status === 'pending' && (
-          <div className="space-y-4 text-center">
-            <div className="flex items-center justify-between rounded-box bg-base-200 px-3.5 py-2 text-xs">
-              <span className="font-mono font-semibold">{qrisOrder.invoiceCode}</span>
-              <span className="badge badge-warning badge-sm font-mono tabular-nums">
-                Sisa {formatCountdown(qrisOrder.expiresAt, nowSec)}
-              </span>
-            </div>
-
-            {qrisOrder.expiresAt <= nowSec ? (
-              <div className="alert alert-error text-xs">
-                <span>Waktu pembayaran telah habis.</span>
-              </div>
-            ) : (
-              <>
-                <div className="mx-auto w-56 rounded-2xl border border-base-300 bg-white p-3.5 shadow-xs">
-                  {qrisOrder.qrisSvg ? (
-                    <img
-                      src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrisOrder.qrisSvg)}`}
-                      alt={`QRIS Pembayaran ${qrisOrder.invoiceCode}`}
-                      className="h-auto w-full"
-                    />
-                  ) : (
-                    <div className="py-16 text-xs text-slate-500">Memuat QRIS...</div>
-                  )}
-                </div>
-
-                <div className="rounded-box border border-primary/30 bg-primary/8 p-3.5">
-                  <div className="text-xs text-base-content/70">
-                    Total Bayar (kode unik +{qrisOrder.uniqueCode})
-                  </div>
-                  <div className="mt-0.5 text-2xl font-extrabold text-primary tabular-nums">
-                    {formatRp(qrisOrder.totalAmount)}
-                  </div>
-                  <p className="mt-1 text-[11px] text-base-content/65">
-                    Scan dengan e-wallet atau mobile banking.
-                  </p>
-                </div>
-
-                <div className="flex items-center justify-center gap-2 text-xs text-base-content/60">
-                  <span className="loading loading-spinner loading-xs text-primary" />
-                  Menunggu pembayaran...
-                </div>
-
-                {qrisStatusMsg && (
-                  <div
-                    className={`alert py-2.5 text-left text-xs ${
-                      qrisStatusMsg.type === 'success'
-                        ? 'alert-success'
-                        : qrisStatusMsg.type === 'error'
-                          ? 'alert-error'
-                          : 'alert-info'
-                    }`}
-                  >
-                    <span>{qrisStatusMsg.text}</span>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        )}
-
-        {qrisOrder && qrisOrder.status === 'paid' && (
-          <div className="space-y-4">
-            <div className="alert alert-success text-sm">
-              <span>Pembayaran diterima.</span>
-            </div>
-            <div className="space-y-2">
-              {qrisOrder.deliveries.map((del) => (
-                <div
-                  key={del.id}
-                  className="rounded-box border border-base-300 bg-base-200 p-3.5"
-                >
-                  <div className="text-xs font-semibold">{del.productName}</div>
-                  <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg bg-base-100 px-3 py-2">
-                    <code className="truncate text-xs">{del.content}</code>
-                    <button
-                      type="button"
-                      onClick={() => void copyText(del.id, del.content)}
-                      className="btn btn-primary btn-xs shrink-0 gap-1"
-                    >
-                      {copiedId === del.id ? (
-                        <IconCheck size={14} stroke={2} aria-hidden="true" />
-                      ) : (
-                        <IconCopy size={14} stroke={1.75} aria-hidden="true" />
-                      )}
-                      <span>{copiedId === del.id ? 'Tersalin' : 'Salin'}</span>
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </BottomSheetModal>
 
       {/* Logout Confirmation Modal */}
       <LogoutConfirmModal
