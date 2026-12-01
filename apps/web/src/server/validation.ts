@@ -141,28 +141,58 @@ export const updateSettingsSchema = z.object({
   telegramAdminUserIds: z.string().trim().max(240).optional(),
 });
 
-export const createTicketSchema = z.object({
-  subject: z
-    .string()
-    .trim()
-    .min(3, 'Subjek minimal 3 karakter')
-    .max(120, 'Subjek maksimal 120 karakter'),
-  category: z.enum(['pembayaran', 'produk', 'lainnya']).default('lainnya'),
-  invoiceCode: z.string().trim().max(40).nullable().optional(),
-  message: z
-    .string()
-    .trim()
-    .min(1, 'Pesan tidak boleh kosong')
-    .max(2000, 'Pesan maksimal 2000 karakter'),
-});
+const RASTER_DATA_IMAGE_RE = /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 
-export const createTicketMessageSchema = z.object({
-  message: z
-    .string()
-    .trim()
-    .min(1, 'Pesan tidak boleh kosong')
-    .max(2000, 'Pesan maksimal 2000 karakter'),
-});
+export const ticketImageUrlSchema = z
+  .string()
+  .trim()
+  .max(500_000, 'Ukuran gambar terlalu besar (maksimal ~375 KB setelah kompresi)')
+  .refine(
+    (val) => {
+      if (!val) return true;
+      if (RASTER_DATA_IMAGE_RE.test(val)) return true;
+      if (val.length <= 1000) {
+        try {
+          const parsed = new URL(val);
+          return parsed.protocol === 'https:';
+        } catch {
+          return false;
+        }
+      }
+      return false;
+    },
+    { message: 'Format gambar tidak didukung (gunakan JPG, PNG, WEBP, atau GIF)' },
+  )
+  .nullable()
+  .optional()
+  .transform((val) => (val && val.length > 0 ? val : null));
+
+export const createTicketSchema = z
+  .object({
+    subject: z
+      .string()
+      .trim()
+      .min(3, 'Subjek minimal 3 karakter')
+      .max(120, 'Subjek maksimal 120 karakter'),
+    category: z.enum(['pembayaran', 'produk', 'lainnya']).default('lainnya'),
+    invoiceCode: z.string().trim().max(40).nullable().optional(),
+    message: z.string().trim().max(2000, 'Pesan maksimal 2000 karakter').default(''),
+    imageUrl: ticketImageUrlSchema,
+  })
+  .refine((data) => data.message.length > 0 || Boolean(data.imageUrl), {
+    message: 'Tulis pesan atau lampirkan gambar terlebih dahulu',
+    path: ['message'],
+  });
+
+export const createTicketMessageSchema = z
+  .object({
+    message: z.string().trim().max(2000, 'Pesan maksimal 2000 karakter').default(''),
+    imageUrl: ticketImageUrlSchema,
+  })
+  .refine((data) => data.message.length > 0 || Boolean(data.imageUrl), {
+    message: 'Tulis pesan atau lampirkan gambar terlebih dahulu',
+    path: ['message'],
+  });
 
 export const updateTicketStatusSchema = z.object({
   status: z.enum(['open', 'closed']),

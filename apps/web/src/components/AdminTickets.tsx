@@ -2,6 +2,7 @@ import {
   IconArrowLeft,
   IconCheck,
   IconMessageCircle,
+  IconPhotoPlus,
   IconRefresh,
   IconRotateClockwise,
   IconSearch,
@@ -9,6 +10,7 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { compressTicketImage } from '../lib/ticketImage';
 
 interface AdminTicket {
   id: string;
@@ -34,6 +36,7 @@ interface TicketMessage {
   senderName: string;
   senderEmail: string;
   message: string;
+  imageUrl?: string | null;
   createdAt: number;
 }
 
@@ -72,11 +75,15 @@ export default function AdminTickets() {
   const [messages, setMessages] = useState<TicketMessage[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [replyInput, setReplyInput] = useState('');
+  const [replyImage, setReplyImage] = useState<string | null>(null);
+  const [compressingImg, setCompressingImg] = useState(false);
   const [sending, setSending] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const prevMsgCountRef = useRef(0);
 
   const loadTickets = useCallback(
@@ -157,7 +164,9 @@ export default function AdminTickets() {
       return;
     }
     if (messages.length > prevMsgCountRef.current) {
-      chatEndRef.current?.scrollIntoView({ behavior: prevMsgCountRef.current === 0 ? 'auto' : 'smooth' });
+      chatEndRef.current?.scrollIntoView({
+        behavior: prevMsgCountRef.current === 0 ? 'auto' : 'smooth',
+      });
     }
     prevMsgCountRef.current = messages.length;
   }, [messages.length, selectedTicket?.id]);
@@ -167,14 +176,43 @@ export default function AdminTickets() {
     setSelectedTicket(t);
     setMessages([]);
     setReplyInput('');
+    setReplyImage(null);
     prevMsgCountRef.current = 0;
     void loadMessages(t.id, false);
   };
 
+  const processImageFile = async (file: File) => {
+    setError('');
+    setCompressingImg(true);
+    try {
+      const dataUrl = await compressTicketImage(file);
+      setReplyImage(dataUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memproses gambar.');
+    } finally {
+      setCompressingImg(false);
+    }
+  };
+
+  const handlePasteImage = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          void processImageFile(file);
+          return;
+        }
+      }
+    }
+  };
+
   const handleSendReply = async (e: React.SyntheticEvent) => {
     e.preventDefault();
-    if (!selectedTicket || !replyInput.trim()) return;
     const text = replyInput.trim();
+    if (!selectedTicket || (!text && !replyImage)) return;
     setSending(true);
     setError('');
     try {
@@ -182,7 +220,7 @@ export default function AdminTickets() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
-        body: JSON.stringify({ message: text }),
+        body: JSON.stringify({ message: text, imageUrl: replyImage }),
       });
       const data = (await res.json()) as {
         ok?: boolean;
@@ -192,14 +230,18 @@ export default function AdminTickets() {
       if (!res.ok || !data.ok || !data.message) {
         throw new Error(data.error?.message ?? 'Gagal mengirim balasan.');
       }
+      const preview = replyImage
+        ? (text ? `[Gambar] ${text}` : '[Gambar]').slice(0, 120)
+        : text.slice(0, 120);
       setReplyInput('');
+      setReplyImage(null);
       setMessages((prev) => [...prev, data.message!]);
       setTickets((prev) =>
         prev.map((t) =>
           t.id === selectedTicket.id
             ? {
                 ...t,
-                lastMessagePreview: text.slice(0, 120),
+                lastMessagePreview: preview,
                 lastMessageAt: data.message!.createdAt,
                 unreadByAdmin: 0,
               }
@@ -465,7 +507,7 @@ export default function AdminTickets() {
               </div>
 
               {/* Chat Messages */}
-              <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-4">
+              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4">
                 {loadingMessages ? (
                   <div className="py-12 text-center">
                     <span className="loading loading-spinner loading-md text-primary" />
@@ -482,13 +524,28 @@ export default function AdminTickets() {
                           <time className="ml-1.5 opacity-75">{formatTime(m.createdAt)}</time>
                         </div>
                         <div
-                          className={`chat-bubble max-w-[85%] whitespace-pre-wrap break-words text-xs leading-relaxed ${
+                          className={`chat-bubble max-w-[85%] space-y-2 whitespace-pre-wrap break-words text-xs leading-relaxed ${
                             isAdminMsg
                               ? 'chat-bubble-primary'
                               : 'bg-base-200 text-base-content'
                           }`}
                         >
-                          {m.message}
+                          {m.imageUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setLightboxImage(m.imageUrl ?? null)}
+                              aria-label="Perbesar gambar"
+                              className="block overflow-hidden rounded-lg focus:outline-none"
+                            >
+                              <img
+                                src={m.imageUrl}
+                                alt="Lampiran chat"
+                                loading="lazy"
+                                className="max-h-60 w-auto max-w-full cursor-zoom-in rounded-lg object-cover"
+                              />
+                            </button>
+                          )}
+                          {m.message && <div>{m.message}</div>}
                         </div>
                       </div>
                     );
@@ -498,26 +555,83 @@ export default function AdminTickets() {
               </div>
 
               {/* Chat Composer */}
-              <div className="shrink-0 border-t border-base-300 bg-base-100 p-3">
+              <div className="shrink-0 space-y-2 border-t border-base-300 bg-base-100 p-3">
                 {selectedTicket.status === 'open' ? (
-                  <form onSubmit={handleSendReply} className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={replyInput}
-                      onChange={(e) => setReplyInput(e.target.value)}
-                      placeholder="Tulis balasan untuk pembeli..."
-                      maxLength={2000}
-                      className="input input-sm flex-1"
-                    />
-                    <button
-                      type="submit"
-                      disabled={sending || !replyInput.trim()}
-                      className="btn btn-primary btn-sm gap-1.5"
-                    >
-                      <IconSend size={15} stroke={1.75} aria-hidden="true" />
-                      <span className="hidden sm:inline">Kirim</span>
-                    </button>
-                  </form>
+                  <>
+                    {replyImage && (
+                      <div className="flex items-center gap-2.5 rounded-xl border border-base-300 bg-base-200/70 p-2">
+                        <img
+                          src={replyImage}
+                          alt="Lampiran gambar"
+                          className="size-12 shrink-0 rounded-lg border border-base-300 object-cover"
+                        />
+                        <span className="flex-1 truncate text-xs font-medium text-base-content/75">
+                          Gambar siap dikirim
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setReplyImage(null)}
+                          aria-label="Hapus lampiran gambar"
+                          className="btn btn-ghost btn-square h-8 w-8 text-error"
+                        >
+                          <IconX size={16} stroke={1.9} aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
+
+                    <form onSubmit={handleSendReply} className="flex items-center gap-2">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (file) void processImageFile(file);
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={compressingImg || sending}
+                        onClick={() => fileInputRef.current?.click()}
+                        aria-label="Lampirkan gambar"
+                        title="Kirim gambar"
+                        className="btn btn-ghost btn-square h-10 w-10 shrink-0 border border-base-300 text-base-content/80"
+                      >
+                        {compressingImg ? (
+                          <span className="loading loading-spinner loading-xs" />
+                        ) : (
+                          <IconPhotoPlus size={19} stroke={1.8} aria-hidden="true" />
+                        )}
+                      </button>
+                      <input
+                        type="text"
+                        value={replyInput}
+                        onChange={(e) => setReplyInput(e.target.value)}
+                        onPaste={handlePasteImage}
+                        placeholder={
+                          replyImage
+                            ? 'Tambah keterangan (opsional)...'
+                            : 'Tulis balasan atau tempel gambar...'
+                        }
+                        maxLength={2000}
+                        className="input h-10 flex-1 text-sm"
+                      />
+                      <button
+                        type="submit"
+                        disabled={sending || compressingImg || (!replyInput.trim() && !replyImage)}
+                        className="btn btn-primary h-10 gap-1.5 px-4 text-sm font-semibold"
+                      >
+                        {sending ? (
+                          <span className="loading loading-spinner loading-xs" />
+                        ) : (
+                          <IconSend size={17} stroke={1.85} aria-hidden="true" />
+                        )}
+                        <span className="hidden sm:inline">Kirim</span>
+                      </button>
+                    </form>
+                  </>
                 ) : (
                   <div className="flex items-center justify-between gap-2 text-xs text-base-content/60">
                     <span>Tiket ini sudah ditutup.</span>
@@ -536,6 +650,32 @@ export default function AdminTickets() {
           )}
         </div>
       </div>
+
+      {/* Fullscreen Image Lightbox */}
+      {lightboxImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pratinjau gambar"
+          onClick={() => setLightboxImage(null)}
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxImage(null)}
+            aria-label="Tutup pratinjau gambar"
+            className="btn btn-circle btn-sm fixed right-4 top-4 border-none bg-base-100/90 text-base-content shadow-lg"
+          >
+            <IconX size={18} stroke={2} aria-hidden="true" />
+          </button>
+          <img
+            src={lightboxImage}
+            alt="Lampiran gambar ukuran penuh"
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[85dvh] max-w-full rounded-xl object-contain shadow-2xl"
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -268,6 +268,7 @@ export const supportMessages = sqliteTable(
     senderName: text('sender_name').notNull(),
     senderEmail: text('sender_email').notNull(),
     message: text('message').notNull(),
+    imageUrl: text('image_url'),
     createdAt: integer('created_at').notNull(),
   },
   (table) => [index('idx_support_messages_ticket_created').on(table.ticketId, table.createdAt)],

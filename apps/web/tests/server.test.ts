@@ -559,5 +559,39 @@ describe('Telegram Bot Webhook Security', () => {
       updateProductSchema.safeParse({ useManualSoldCount: true, manualSoldCount: -5 }).success,
     ).toBe(false);
   });
+
+  it('allows safe raster image attachments in ticket chat and blocks SVG/XSS payloads', () => {
+    const sampleWebp = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+
+    // Image-only message is valid
+    const imgOnly = createTicketMessageSchema.safeParse({ message: '', imageUrl: sampleWebp });
+    expect(imgOnly.success).toBe(true);
+
+    // Text + image on new ticket is valid
+    const ticketWithImg = createTicketSchema.safeParse({
+      subject: 'Bukti transfer QRIS',
+      category: 'pembayaran',
+      message: '',
+      imageUrl: sampleWebp,
+    });
+    expect(ticketWithImg.success).toBe(true);
+
+    // Neither text nor image is rejected
+    expect(createTicketMessageSchema.safeParse({ message: '   ' }).success).toBe(false);
+
+    // SVG data URL (XSS risk) and javascript: URLs are strictly rejected
+    expect(
+      createTicketMessageSchema.safeParse({
+        message: 'cek',
+        imageUrl: 'data:image/svg+xml;base64,PHN2Zy8+',
+      }).success,
+    ).toBe(false);
+    expect(
+      createTicketMessageSchema.safeParse({
+        message: 'cek',
+        imageUrl: 'javascript:alert(1)',
+      }).success,
+    ).toBe(false);
+  });
 });
 

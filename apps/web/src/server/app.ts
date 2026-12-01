@@ -847,7 +847,10 @@ export function createApiApp() {
     const now = Math.floor(Date.now() / 1000);
     const ticketId = crypto.randomUUID();
     const ticketCode = generateTicketCode();
-    const preview = parsed.data.message.replace(/\s+/g, ' ').slice(0, 120);
+    const cleanText = parsed.data.message.replace(/\s+/g, ' ').trim();
+    const preview = parsed.data.imageUrl
+      ? (cleanText ? `[Gambar] ${cleanText}` : '[Gambar]').slice(0, 120)
+      : cleanText.slice(0, 120);
 
     const newTicket = {
       id: ticketId,
@@ -874,6 +877,7 @@ export function createApiApp() {
       senderName: user.name,
       senderEmail: user.email,
       message: parsed.data.message,
+      imageUrl: parsed.data.imageUrl ?? null,
       createdAt: now,
     };
 
@@ -890,7 +894,7 @@ export function createApiApp() {
         userName: user.name,
         userEmail: user.email,
         invoiceCode: verifiedInvoice,
-        message: parsed.data.message,
+        message: parsed.data.message || '[Mengirim lampiran gambar]',
         adminUrl,
       }),
       createAdminNotification(env, {
@@ -991,10 +995,14 @@ export function createApiApp() {
       senderName: user.name,
       senderEmail: user.email,
       message: parsed.data.message,
+      imageUrl: parsed.data.imageUrl ?? null,
       createdAt: now,
     };
 
-    const preview = parsed.data.message.replace(/\s+/g, ' ').slice(0, 120);
+    const cleanText = parsed.data.message.replace(/\s+/g, ' ').trim();
+    const preview = parsed.data.imageUrl
+      ? (cleanText ? `[Gambar] ${cleanText}` : '[Gambar]').slice(0, 120)
+      : cleanText.slice(0, 120);
     await db.insert(supportMessages).values(msg);
     await db
       .update(supportTickets)
@@ -1016,7 +1024,7 @@ export function createApiApp() {
         userName: user.name,
         userEmail: user.email,
         invoiceCode: found[0].invoiceCode,
-        message: parsed.data.message,
+        message: parsed.data.message || '[Mengirim lampiran gambar]',
         adminUrl,
       }),
       createAdminNotification(env, {
@@ -2255,10 +2263,14 @@ export function createApiApp() {
       senderName: adminUser.name || 'Admin',
       senderEmail: adminUser.email,
       message: parsed.data.message,
+      imageUrl: parsed.data.imageUrl ?? null,
       createdAt: now,
     };
 
-    const preview = parsed.data.message.replace(/\s+/g, ' ').slice(0, 120);
+    const cleanText = parsed.data.message.replace(/\s+/g, ' ').trim();
+    const preview = parsed.data.imageUrl
+      ? (cleanText ? `[Gambar] ${cleanText}` : '[Gambar]').slice(0, 120)
+      : cleanText.slice(0, 120);
     await db.insert(supportMessages).values(msg);
     await db
       .update(supportTickets)

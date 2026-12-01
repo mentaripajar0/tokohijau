@@ -1,0 +1,1 @@
+ALTER TABLE `support_messages` ADD `image_url` text;
