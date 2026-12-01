@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, ne, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { createDb } from '../db';
 import {
@@ -1470,6 +1470,18 @@ export function createApiApp() {
       updatedAt: Math.floor(Date.now() / 1000),
     };
     if (parsed.data.name !== undefined) updates.name = parsed.data.name;
+    if (parsed.data.slug !== undefined || parsed.data.name !== undefined) {
+      const candidateSource = parsed.data.slug?.trim() || parsed.data.name || existing[0].name;
+      const baseSlug = slugify(candidateSource);
+      if (baseSlug && baseSlug !== existing[0].slug) {
+        const conflict = await db
+          .select({ id: products.id })
+          .from(products)
+          .where(and(eq(products.slug, baseSlug), ne(products.id, id)))
+          .limit(1);
+        updates.slug = conflict.length > 0 ? `${baseSlug}-${id.slice(0, 6)}` : baseSlug;
+      }
+    }
     if (parsed.data.description !== undefined) updates.description = parsed.data.description;
     if (parsed.data.category !== undefined) updates.category = parsed.data.category;
     if (parsed.data.price !== undefined) updates.price = parsed.data.price;
@@ -1500,7 +1512,7 @@ export function createApiApp() {
       ipAddress: getClientIp(c.req.raw),
     });
 
-    return c.json({ ok: true });
+    return c.json({ ok: true, slug: updates.slug ?? existing[0].slug });
   });
 
   app.delete('/admin/products/:id', async (c) => {
