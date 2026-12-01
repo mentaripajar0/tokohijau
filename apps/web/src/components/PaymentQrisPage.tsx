@@ -14,16 +14,20 @@ import {
   IconReceipt,
   IconRefresh,
   IconShieldLock,
+  IconShoppingCart,
   IconX,
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { readStoredCart } from '../lib/cartStorage';
 import type { SessionUser, StorePublicConfig } from '../types';
 import BottomSheetModal from './BottomSheetModal';
 import BrandLogo from './BrandLogo';
+import CartDrawerModal from './CartDrawerModal';
 import InvoiceDocument from './InvoiceDocument';
 import LogoutConfirmModal from './LogoutConfirmModal';
 import NotificationBell from './NotificationBell';
+import OrdersPreviewModal from './OrdersPreviewModal';
 import SupportChatWidget from './SupportChatWidget';
 import ThemeToggle from './ThemeToggle';
 
@@ -98,9 +102,15 @@ export default function PaymentQrisPage({
   const [mounted, setMounted] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
+  const [cartCount, setCartCount] = useState(0);
+  const [activeOrderCount, setActiveOrderCount] = useState(0);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [ordersOpen, setOrdersOpen] = useState(false);
 
   useEffect(() => {
     setMounted(true);
+    const stored = readStoredCart();
+    setCartCount(stored.reduce((sum, i) => sum + i.quantity, 0));
   }, []);
 
   // 1-second live countdown ticker while pending
@@ -377,9 +387,53 @@ export default function PaymentQrisPage({
             </a>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <NotificationBell scope="buyer" />
+          <div className="flex items-center gap-1 sm:gap-1.5">
             <ThemeToggle />
+            <NotificationBell
+              scope="buyer"
+              onCountsChange={({ activeOrderCount: count }) => setActiveOrderCount(count)}
+            />
+
+            <span className="tooltip tooltip-bottom th-tip-mobile-only" data-tip="Pesanan Saya">
+              <button
+                type="button"
+                onClick={() => setOrdersOpen(true)}
+                aria-label={
+                  activeOrderCount > 0 ? `Pesanan Saya (${activeOrderCount} aktif)` : 'Pesanan Saya'
+                }
+                className="btn btn-ghost btn-sm btn-square relative sm:w-auto sm:gap-1.5 sm:px-3 sm:text-xs sm:font-medium"
+              >
+                <IconReceipt size={18} stroke={1.75} aria-hidden="true" />
+                <span className="hidden sm:inline">Pesanan</span>
+                {activeOrderCount > 0 && (
+                  <span
+                    key={activeOrderCount}
+                    className="th-pop badge badge-warning badge-xs absolute -right-0.5 -top-0.5 min-w-4 px-1 font-bold tabular-nums sm:static"
+                  >
+                    {activeOrderCount > 99 ? '99+' : activeOrderCount}
+                  </span>
+                )}
+              </button>
+            </span>
+
+            <span className="tooltip tooltip-bottom" data-tip="Keranjang">
+              <button
+                type="button"
+                onClick={() => setCartOpen(true)}
+                aria-label={cartCount > 0 ? `Keranjang (${cartCount} item)` : 'Buka keranjang'}
+                className="btn btn-ghost btn-sm btn-square relative text-base-content/80"
+              >
+                <IconShoppingCart size={19} stroke={1.75} aria-hidden="true" />
+                {cartCount > 0 && (
+                  <span
+                    key={cartCount}
+                    className="th-pop badge badge-primary badge-xs absolute -right-0.5 -top-0.5 min-w-4 px-1 font-bold tabular-nums"
+                  >
+                    {cartCount > 99 ? '99+' : cartCount}
+                  </span>
+                )}
+              </button>
+            </span>
 
             <div className="dropdown dropdown-end">
               <button
@@ -876,6 +930,18 @@ export default function PaymentQrisPage({
           document.body,
         )}
 
+      <CartDrawerModal
+        open={cartOpen}
+        onClose={() => setCartOpen(false)}
+        onCartChange={(totalQty) => setCartCount(totalQty)}
+      />
+
+      <OrdersPreviewModal
+        open={ordersOpen}
+        onClose={() => setOrdersOpen(false)}
+        onPendingCountChange={(count) => setActiveOrderCount(count)}
+      />
+
       <LogoutConfirmModal
         open={logoutOpen}
         busy={logoutBusy}
@@ -885,7 +951,7 @@ export default function PaymentQrisPage({
 
       <SupportChatWidget
         user={initialUser}
-        cartCount={0}
+        cartCount={cartCount}
         orders={order ? [order] : []}
         onEnsureOrders={() => {}}
         onRequireLogin={() => {

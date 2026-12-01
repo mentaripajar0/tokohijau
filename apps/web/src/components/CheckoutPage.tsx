@@ -19,8 +19,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { readStoredCart, writeStoredCart } from '../lib/cartStorage';
 import type { PublicProduct, SessionUser, StorePublicConfig } from '../types';
 import BrandLogo from './BrandLogo';
+import CartDrawerModal from './CartDrawerModal';
 import LogoutConfirmModal from './LogoutConfirmModal';
 import NotificationBell from './NotificationBell';
+import OrdersPreviewModal from './OrdersPreviewModal';
 import SupportChatWidget from './SupportChatWidget';
 import ThemeToggle from './ThemeToggle';
 
@@ -48,6 +50,9 @@ export default function CheckoutPage({ initialUser, initialIsAdmin, initialConfi
   const [cart, setCart] = useState<CartItem[]>([]);
   const cartHydratedRef = useRef(false);
   const [stockNotice, setStockNotice] = useState('');
+  const [activeOrderCount, setActiveOrderCount] = useState(0);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [ordersOpen, setOrdersOpen] = useState(false);
 
   const [couponInput, setCouponInput] = useState('');
   const [couponBusy, setCouponBusy] = useState(false);
@@ -349,9 +354,57 @@ export default function CheckoutPage({ initialUser, initialIsAdmin, initialConfi
             </a>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            {user && <NotificationBell scope="buyer" />}
+          <div className="flex items-center gap-1 sm:gap-1.5">
             <ThemeToggle />
+            {user && (
+              <NotificationBell
+                scope="buyer"
+                onCountsChange={({ activeOrderCount: count }) => setActiveOrderCount(count)}
+              />
+            )}
+
+            {user && (
+              <span className="tooltip tooltip-bottom th-tip-mobile-only" data-tip="Pesanan Saya">
+                <button
+                  type="button"
+                  onClick={() => setOrdersOpen(true)}
+                  aria-label={
+                    activeOrderCount > 0 ? `Pesanan Saya (${activeOrderCount} aktif)` : 'Pesanan Saya'
+                  }
+                  className="btn btn-ghost btn-sm btn-square relative sm:w-auto sm:gap-1.5 sm:px-3 sm:text-xs sm:font-medium"
+                >
+                  <IconReceipt size={18} stroke={1.75} aria-hidden="true" />
+                  <span className="hidden sm:inline">Pesanan</span>
+                  {activeOrderCount > 0 && (
+                    <span
+                      key={activeOrderCount}
+                      className="th-pop badge badge-warning badge-xs absolute -right-0.5 -top-0.5 min-w-4 px-1 font-bold tabular-nums sm:static"
+                    >
+                      {activeOrderCount > 99 ? '99+' : activeOrderCount}
+                    </span>
+                  )}
+                </button>
+              </span>
+            )}
+
+            <span className="tooltip tooltip-bottom" data-tip="Keranjang">
+              <button
+                type="button"
+                onClick={() => setCartOpen(true)}
+                aria-label={cartCount > 0 ? `Keranjang (${cartCount} item)` : 'Buka keranjang'}
+                className="btn btn-ghost btn-sm btn-square relative text-base-content/80"
+              >
+                <IconShoppingCart size={19} stroke={1.75} aria-hidden="true" />
+                {cartCount > 0 && (
+                  <span
+                    key={cartCount}
+                    className="th-pop badge badge-primary badge-xs absolute -right-0.5 -top-0.5 min-w-4 px-1 font-bold tabular-nums"
+                  >
+                    {cartCount > 99 ? '99+' : cartCount}
+                  </span>
+                )}
+              </button>
+            </span>
 
             {user ? (
               <div className="dropdown dropdown-end">
@@ -753,6 +806,23 @@ export default function CheckoutPage({ initialUser, initialIsAdmin, initialConfi
           </div>
         )}
       </main>
+
+      <CartDrawerModal
+        open={cartOpen}
+        onClose={() => {
+          setCartOpen(false);
+          cartHydratedRef.current = false;
+          void syncProductsAndCart(true);
+        }}
+      />
+
+      {user && (
+        <OrdersPreviewModal
+          open={ordersOpen}
+          onClose={() => setOrdersOpen(false)}
+          onPendingCountChange={(count) => setActiveOrderCount(count)}
+        />
+      )}
 
       <LogoutConfirmModal
         open={logoutOpen}

@@ -19,7 +19,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { addStoredCartItem, readStoredCart } from '../lib/cartStorage';
 import type { PublicProduct, SessionUser, StorePublicConfig } from '../types';
 import BrandLogo from './BrandLogo';
+import CartDrawerModal from './CartDrawerModal';
 import NotificationBell from './NotificationBell';
+import OrdersPreviewModal from './OrdersPreviewModal';
 import SupportChatWidget from './SupportChatWidget';
 import ThemeToggle from './ThemeToggle';
 
@@ -55,6 +57,8 @@ export default function ProductDetailView({
   const [qty, setQty] = useState(1);
   const [cartCount, setCartCount] = useState(0);
   const [activeOrderCount, setActiveOrderCount] = useState(0);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [ordersOpen, setOrdersOpen] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [orders, setOrders] = useState<SimpleOrder[]>([]);
@@ -219,8 +223,9 @@ export default function ProductDetailView({
 
             {initialUser && (
               <span className="tooltip tooltip-bottom th-tip-mobile-only" data-tip="Pesanan Saya">
-                <a
-                  href="/pesanan"
+                <button
+                  type="button"
+                  onClick={() => setOrdersOpen(true)}
                   aria-label={
                     activeOrderCount > 0 ? `Pesanan Saya (${activeOrderCount} aktif)` : 'Pesanan Saya'
                   }
@@ -236,7 +241,7 @@ export default function ProductDetailView({
                       {activeOrderCount > 99 ? '99+' : activeOrderCount}
                     </span>
                   )}
-                </a>
+                </button>
               </span>
             )}
 
@@ -253,8 +258,9 @@ export default function ProductDetailView({
             )}
 
             <span className="tooltip tooltip-bottom" data-tip="Keranjang">
-              <a
-                href="/?cart=1"
+              <button
+                type="button"
+                onClick={() => setCartOpen(true)}
                 aria-label={cartCount > 0 ? `Keranjang (${cartCount} item)` : 'Buka keranjang'}
                 className="btn btn-ghost btn-sm btn-square relative text-base-content/80"
               >
@@ -267,7 +273,7 @@ export default function ProductDetailView({
                     {cartCount > 99 ? '99+' : cartCount}
                   </span>
                 )}
-              </a>
+              </button>
             </span>
 
             {initialUser ? (
@@ -632,6 +638,20 @@ export default function ProductDetailView({
           </button>
         </div>
       </div>
+
+      <CartDrawerModal
+        open={cartOpen}
+        onClose={() => setCartOpen(false)}
+        onCartChange={(totalQty) => setCartCount(totalQty)}
+      />
+
+      {initialUser && (
+        <OrdersPreviewModal
+          open={ordersOpen}
+          onClose={() => setOrdersOpen(false)}
+          onPendingCountChange={(count) => setActiveOrderCount(count)}
+        />
+      )}
 
       {/* Floating Support Chat Widget */}
       <SupportChatWidget

@@ -23,9 +23,11 @@ import { readStoredCart } from '../lib/cartStorage';
 import type { SessionUser, StorePublicConfig } from '../types';
 import BottomSheetModal from './BottomSheetModal';
 import BrandLogo from './BrandLogo';
+import CartDrawerModal from './CartDrawerModal';
 import InvoiceDocument from './InvoiceDocument';
 import LogoutConfirmModal from './LogoutConfirmModal';
 import NotificationBell from './NotificationBell';
+import OrdersPreviewModal from './OrdersPreviewModal';
 import SupportChatWidget from './SupportChatWidget';
 import ThemeToggle from './ThemeToggle';
 
@@ -123,6 +125,8 @@ export default function BuyerOrdersPage({
   const [search, setSearch] = useState('');
 
   const [cartCount, setCartCount] = useState(0);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [ordersOpen, setOrdersOpen] = useState(false);
   const [notifRefreshTick, setNotifRefreshTick] = useState(0);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
@@ -339,9 +343,9 @@ export default function BuyerOrdersPage({
             </a>
 
             <span className="tooltip tooltip-bottom th-tip-mobile-only" data-tip="Pesanan Saya">
-              <a
-                href="/pesanan"
-                aria-current="page"
+              <button
+                type="button"
+                onClick={() => setOrdersOpen(true)}
                 aria-label={
                   pendingOrders.length > 0
                     ? `Pesanan Saya (${pendingOrders.length} aktif)`
@@ -359,7 +363,7 @@ export default function BuyerOrdersPage({
                     {pendingOrders.length > 99 ? '99+' : pendingOrders.length}
                   </span>
                 )}
-              </a>
+              </button>
             </span>
 
             {initialIsAdmin && (
@@ -376,8 +380,9 @@ export default function BuyerOrdersPage({
             )}
 
             <span className="tooltip tooltip-bottom" data-tip="Keranjang">
-              <a
-                href="/?cart=1"
+              <button
+                type="button"
+                onClick={() => setCartOpen(true)}
                 aria-label={cartCount > 0 ? `Keranjang (${cartCount} item)` : 'Keranjang belanja'}
                 className="btn btn-ghost btn-sm btn-square relative"
               >
@@ -390,7 +395,7 @@ export default function BuyerOrdersPage({
                     {cartCount > 99 ? '99+' : cartCount}
                   </span>
                 )}
-              </a>
+              </button>
             </span>
 
             <div className="dropdown dropdown-end">
@@ -1002,6 +1007,17 @@ export default function BuyerOrdersPage({
           document.body,
         )}
 
+      <CartDrawerModal
+        open={cartOpen}
+        onClose={() => setCartOpen(false)}
+        onCartChange={(totalQty) => setCartCount(totalQty)}
+      />
+
+      <OrdersPreviewModal
+        open={ordersOpen}
+        onClose={() => setOrdersOpen(false)}
+      />
+
       {/* Logout Confirmation Modal */}
       <LogoutConfirmModal
         open={logoutOpen}
@@ -1013,7 +1029,7 @@ export default function BuyerOrdersPage({
       {/* Floating Support Chat Widget */}
       <SupportChatWidget
         user={initialUser}
-        cartCount={0}
+        cartCount={cartCount}
         orders={orders.map((o) => ({
           id: o.id,
           invoiceCode: o.invoiceCode,
